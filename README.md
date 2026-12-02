@@ -155,14 +155,19 @@ LyricWave includes a transparent **Privacy & Data Security** page (`privacy.html
 
 ## 🧪 Testing & Verification
 
-Run the test suite with Node.js:
 ```bash
-node test-architecture.js
-node test-player.js
-node test-lyrics.js
-node test-mic.js
-node test-providers.js
-node test-reel.js
-node test-sources.js
+npm test           # unit and integration tests (Node)
+npm run test:e2e   # Playwright browser tests
 ```
-All **153+ unit and integration tests** verify offset retention, error states, virtual clocks, and audio providers.
+
+## Contributing
+
+Contributions are welcome! Read [CONTRIBUTING.md](CONTRIBUTING.md) to get set up, then pick an
+issue labelled [`good first issue`](https://github.com/svimran46/LyricWave/labels/good%20first%20issue)
+or [`help wanted`](https://github.com/svimran46/LyricWave/labels/help%20wanted). Questions and ideas go in
+[Discussions](https://github.com/svimran46/LyricWave/discussions). Please follow the
+[Code of Conduct](CODE_OF_CONDUCT.md); report security issues privately (see [SECURITY.md](SECURITY.md)).
+
+## License
+
+MIT, see [LICENSE](LICENSE). The bundled projectM visualizer (`vendor/projectm/`) is LGPL-2.1.
