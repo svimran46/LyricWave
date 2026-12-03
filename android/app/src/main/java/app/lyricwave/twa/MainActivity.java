@@ -3,8 +3,12 @@ package app.lyricwave.twa;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.ComponentName;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
@@ -12,7 +16,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Looper;
+import android.provider.MediaStore;
 import android.provider.Settings;
+import android.util.Base64;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
@@ -20,6 +26,7 @@ import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -30,12 +37,15 @@ import android.webkit.WebViewClient;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.SystemBarStyle;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.RequiresApi;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -43,6 +53,11 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.webkit.WebViewAssetLoader;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -53,6 +68,7 @@ public class MainActivity extends AppCompatActivity {
     private static final int PERMISSION_REQUEST_RECORD_AUDIO = 101;
     /** Native audio-reactive (Visualizer) permission flow, requested via the bridge. */
     private static final int PERMISSION_REQUEST_AUDIO_REACTIVE = 102;
+    private static final int PERMISSION_REQUEST_NOTIFICATIONS = 103;
     private static final String APP_HOST = "appassets.androidplatform.net";
     private static final String APP_START_URL = "https://" + APP_HOST + "/assets/index.html";
 
@@ -74,6 +90,16 @@ public class MainActivity extends AppCompatActivity {
 
     /** Downloads signed web bundles so UI changes don't need a new APK (see WebUpdater). */
     private WebUpdater webUpdater;
+
+    /** Pending <input type="file"> request from the page (library restore). UI thread only. */
+    private ValueCallback<Uri[]> fileChooserCallback;
+    private final ActivityResultLauncher<Intent> fileChooserLauncher = registerForActivityResult(
+            new ActivityResultContracts.StartActivityForResult(), result -> {
+                ValueCallback<Uri[]> callback = fileChooserCallback;
+                fileChooserCallback = null;
+                if (callback == null) return;
+                callback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.getResultCode(), result.getData()));
+            });
 
     /** True only for the bundled app origin served by WebViewAssetLoader. */
     static boolean isAppHost(String host) {
@@ -132,7 +158,13 @@ public class MainActivity extends AppCompatActivity {
 
         // Serve the app from the newest verified web update, falling back to the APK's assets.
         // Same origin either way, so localStorage and the native bridge checks are unchanged.
-        webUpdater = new WebUpdater(this);
+        webUpdater = WebUpdater.get(this);
+        try {
+            UpdateCheckJobService.schedule(this);
+            askNotificationPermissionOnce();
+        } catch (RuntimeException ignored) {
+            // Update notifications are optional; never block the app from opening.
+        }
         final WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
                 .setDomain(APP_HOST)
                 .addPathHandler("/assets/", webUpdater.pathHandler())
@@ -251,6 +283,30 @@ public class MainActivity extends AppCompatActivity {
                     pendingAudioPermissionRequest = null;
                 }
             }
+
+            /** <input type="file"> (restoring a library backup): opens the system file picker. */
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                // Only the bundled app origin may open the picker, as with the microphone above
+                String pageUrl = view.getUrl();
+                if (pageUrl == null || !isAppHost(Uri.parse(pageUrl).getHost())) return false;
+                if (fileChooserCallback != null) fileChooserCallback.onReceiveValue(null);
+                fileChooserCallback = callback;
+                try {
+                    Intent pick = params.createIntent();
+                    pick.addCategory(Intent.CATEGORY_OPENABLE);
+                    if (acceptsJson(params.getAcceptTypes())) {
+                        // createIntent() keeps only the first accept type; list the labels JSON files get
+                        pick.setType("*/*");
+                        pick.putExtra(Intent.EXTRA_MIME_TYPES, JSON_PICKER_TYPES.clone());
+                    }
+                    fileChooserLauncher.launch(pick);
+                    return true;
+                } catch (ActivityNotFoundException | IllegalStateException e) {
+                    fileChooserCallback = null;
+                    return false;
+                }
+            }
         });
 
         // Register modern OnBackPressedCallback
@@ -274,9 +330,38 @@ public class MainActivity extends AppCompatActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (intent.getBooleanExtra(EXTRA_APPLY_WEB_UPDATE, false)) applyUpdateFromNotification();
         // Returning from the Spotify login tab: hand code/state to the web app's callback handler.
         if (webView != null && isAuthCallback(intent.getData())) {
             webView.loadUrl(startUrlFor(intent));
+        }
+    }
+
+    /** Android 13+ needs a runtime grant before the "update ready" notification can show. */
+    void askNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED) return;
+        ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                PERMISSION_REQUEST_NOTIFICATIONS);
+    }
+
+    /** Asked once on first launch; the update panel can ask again if it was declined. */
+    private void askNotificationPermissionOnce() {
+        SharedPreferences prefs = getSharedPreferences("web_update_ui", MODE_PRIVATE);
+        if (prefs.getBoolean("asked_notifications", false)) return;
+        prefs.edit().putBoolean("asked_notifications", true).apply();
+        askNotificationPermission();
+    }
+
+    /** Set by the "update ready" notification: switch to the downloaded bundle and reload. */
+    static final String EXTRA_APPLY_WEB_UPDATE = "apply_web_update";
+
+    private void applyUpdateFromNotification() {
+        if (destroyed || webView == null || webUpdater == null) return;
+        if (webUpdater.applyReadyUpdate()) {
+            webView.clearCache(false);
+            webView.loadUrl(APP_START_URL);
         }
     }
 
@@ -410,6 +495,182 @@ public class MainActivity extends AppCompatActivity {
                 WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         controller.setAppearanceLightStatusBars(lightBackground);
         controller.setAppearanceLightNavigationBars(lightBackground);
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Lyrics-card share / save (the WebView has no Web Share API and ignores blob downloads)
+    // ---------------------------------------------------------------------------------------
+
+    /** Largest card image the bridge accepts (a 1080x1920 PNG is a few MB). */
+    static final int MAX_CARD_BYTES = 12 * 1024 * 1024;
+    private static final String CARD_DIR = "cards";
+    /** Library backups (JSON) the page saves or shares; see saveFile / shareFile. */
+    static final int MAX_EXPORT_BYTES = 16 * 1024 * 1024;
+    private static final String EXPORT_DIR = "exports";
+    static final String EXPORT_MIME = "application/json";
+    /** What the restore picker lists: other apps often store .json files as text/plain or octet-stream. */
+    private static final String[] JSON_PICKER_TYPES = {EXPORT_MIME, "text/plain", "application/octet-stream"};
+
+    /** True when an <input type="file"> accept list asks for JSON (".json" or application/json). */
+    static boolean acceptsJson(String[] acceptTypes) {
+        if (acceptTypes == null) return false;
+        for (String entry : acceptTypes) {
+            if (entry == null) continue;
+            // Some WebView versions pass the whole accept attribute as one comma-separated entry
+            for (String type : entry.split(",")) {
+                String t = type.trim().toLowerCase(Locale.ROOT);
+                if (t.equals(".json") || t.equals(EXPORT_MIME)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** "lyricwave-library-2026-10-17.json" style name: lower-case [a-z0-9-] plus .json. */
+    static String safeExportFileName(String name) {
+        String base = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
+        if (base.endsWith(".json")) base = base.substring(0, base.length() - 5);
+        base = base.replaceAll("[^a-z0-9]+", "-").replaceAll("^-+|-+$", "");
+        if (base.length() > 80) base = base.substring(0, 80).replaceAll("-+$", "");
+        return (base.isEmpty() ? "lyricwave-library" : base) + ".json";
+    }
+
+    /** Decodes a base64 JSON export. Null unless it is a sane size and starts like a JSON object. */
+    static byte[] decodeExportJson(String base64) {
+        if (base64 == null || base64.isEmpty() || base64.length() > MAX_EXPORT_BYTES / 3 * 4 + 4) return null;
+        byte[] bytes;
+        try {
+            bytes = Base64.decode(base64, Base64.DEFAULT);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        int i = 0;
+        // Skip a UTF-8 BOM and leading whitespace
+        if (bytes.length >= 3 && (bytes[0] & 0xFF) == 0xEF && (bytes[1] & 0xFF) == 0xBB && (bytes[2] & 0xFF) == 0xBF) i = 3;
+        while (i < bytes.length && (bytes[i] == ' ' || bytes[i] == '\n' || bytes[i] == '\r' || bytes[i] == '\t')) i++;
+        return i < bytes.length && bytes[i] == '{' ? bytes : null;
+    }
+
+    /**
+     * "lyricwave-artist-song.png" style name: lowercase [a-z0-9-], at most 80 chars, always ".png".
+     * Pure Java; never lets a path separator or ".." through.
+     */
+    static String safeCardFileName(String name) {
+        String base = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
+        if (base.endsWith(".png")) base = base.substring(0, base.length() - 4);
+        base = base.replaceAll("[^a-z0-9]+", "-").replaceAll("^-+|-+$", "");
+        if (base.length() > 80) base = base.substring(0, 80).replaceAll("-+$", "");
+        return (base.isEmpty() ? "lyricwave-card" : base) + ".png";
+    }
+
+    /** True when the bytes start with the 8-byte PNG signature. */
+    static boolean isPng(byte[] bytes) {
+        if (bytes == null || bytes.length < 8) return false;
+        int[] sig = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+        for (int i = 0; i < 8; i++) {
+            if ((bytes[i] & 0xFF) != sig[i]) return false;
+        }
+        return true;
+    }
+
+    /** Decodes a base64 PNG (a "data:image/png;base64," prefix is allowed). Null if not a sane PNG. */
+    private static byte[] decodeCardPng(String base64) {
+        if (base64 == null) return null;
+        String data = base64;
+        int comma = data.indexOf(',');
+        if (data.startsWith("data:") && comma > 0) data = data.substring(comma + 1);
+        // base64 is 4/3 the size of the bytes; refuse oversized input before allocating
+        if (data.isEmpty() || data.length() > MAX_CARD_BYTES / 3 * 4 + 4) return null;
+        byte[] bytes;
+        try {
+            bytes = Base64.decode(data, Base64.DEFAULT);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        return isPng(bytes) ? bytes : null;
+    }
+
+    /** Writes the card into cache/cards/ (replacing older cards) and returns a content:// URI. */
+    private Uri writeCardToCache(byte[] png, String fileName) throws IOException {
+        File dir = new File(getCacheDir(), CARD_DIR);
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Could not create " + dir);
+        File[] old = dir.listFiles();
+        if (old != null) {
+            for (File f : old) {
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
+            }
+        }
+        File out = new File(dir, fileName);
+        try (FileOutputStream fos = new FileOutputStream(out)) {
+            fos.write(png);
+        }
+        return FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", out);
+    }
+
+    /** Writes a backup into cache/exports/ (replacing older ones) and returns a content:// URI. */
+    private Uri writeExportToCache(byte[] json, String fileName) throws IOException {
+        File dir = new File(getCacheDir(), EXPORT_DIR);
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Could not create " + dir);
+        File[] old = dir.listFiles();
+        if (old != null) {
+            for (File f : old) {
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
+            }
+        }
+        File out = new File(dir, fileName);
+        try (FileOutputStream fos = new FileOutputStream(out)) {
+            fos.write(json);
+        }
+        return FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", out);
+    }
+
+    /** Android 10+: saves into Download/LyricWave through MediaStore (no storage permission needed). */
+    @RequiresApi(api = Build.VERSION_CODES.Q)
+    private boolean saveExportToDownloads(byte[] json, String fileName) {
+        ContentResolver resolver = getContentResolver();
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+        values.put(MediaStore.Downloads.MIME_TYPE, EXPORT_MIME);
+        values.put(MediaStore.Downloads.RELATIVE_PATH, "Download/LyricWave");
+        values.put(MediaStore.Downloads.IS_PENDING, 1);
+        Uri item = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        if (item == null) return false;
+        try (OutputStream os = resolver.openOutputStream(item)) {
+            if (os == null) throw new IOException("No output stream");
+            os.write(json);
+        } catch (IOException | RuntimeException e) {
+            resolver.delete(item, null, null);
+            return false;
+        }
+        values.clear();
+        values.put(MediaStore.Downloads.IS_PENDING, 0);
+        resolver.update(item, values, null, null);
+        return true;
+    }
+
+    /** Android 10+: saves into Pictures/LyricWave through MediaStore (no storage permission needed). */
+    @RequiresApi(api = Build.VERSION_CODES.Q)
+    private boolean saveCardToGallery(byte[] png, String fileName) {
+        ContentResolver resolver = getContentResolver();
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Images.Media.DISPLAY_NAME, fileName);
+        values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+        values.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/LyricWave");
+        values.put(MediaStore.Images.Media.IS_PENDING, 1);
+        Uri item = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+        if (item == null) return false;
+        try (OutputStream os = resolver.openOutputStream(item)) {
+            if (os == null) throw new IOException("No output stream");
+            os.write(png);
+        } catch (IOException | RuntimeException e) {
+            resolver.delete(item, null, null);
+            return false;
+        }
+        values.clear();
+        values.put(MediaStore.Images.Media.IS_PENDING, 0);
+        resolver.update(item, values, null, null);
+        return true;
     }
 
     /** Tells the page about an update check; status is one of the WebUpdater.STATUS_* values. */
@@ -597,6 +858,50 @@ public class MainActivity extends AppCompatActivity {
             if (u != null) u.check(true, MainActivity.this::pushWebUpdateStatus);
         }
 
+        /** JSON for the update panel: channel, versions, last check, notification setting. */
+        @JavascriptInterface
+        public String getUpdateAdminInfo() {
+            WebUpdater u = webUpdater;
+            if (u == null) return "{}";
+            return "{\"channel\":\"" + u.channel()
+                    + "\",\"serving\":" + u.servingVersion()
+                    + ",\"builtIn\":" + u.builtInVersion()
+                    + ",\"latest\":" + u.latestSeenVersion()
+                    + ",\"lastCheck\":" + u.lastCheckTime()
+                    + ",\"lastStatus\":\"" + u.lastStatus().replaceAll("[^a-z-]", "")
+                    + "\",\"ready\":" + u.isUpdateReady()
+                    + ",\"paused\":" + u.isAutoCheckPaused()
+                    + ",\"notifications\":" + u.notificationsEnabled()
+                    + ",\"notificationsAllowed\":"
+                    + androidx.core.app.NotificationManagerCompat.from(MainActivity.this).areNotificationsEnabled() + "}";
+        }
+
+        /** "stable" or "test": which published bundle channel this app follows. */
+        @JavascriptInterface
+        public void setUpdateChannel(String channel) {
+            WebUpdater u = webUpdater;
+            if (u != null) u.setChannel(channel);
+        }
+
+        @JavascriptInterface
+        public void setUpdateNotifications(boolean enabled) {
+            WebUpdater u = webUpdater;
+            if (u == null) return;
+            u.setNotificationsEnabled(enabled);
+            if (enabled) runOnUiThread(MainActivity.this::askNotificationPermission);
+        }
+
+        /** Drops downloaded updates and reloads on the files inside the APK. */
+        @JavascriptInterface
+        public void rollbackWebUpdate() {
+            runOnUiThread(() -> {
+                if (destroyed || webView == null || webUpdater == null) return;
+                webUpdater.rollbackToBuiltIn();
+                webView.clearCache(false);
+                webView.loadUrl(APP_START_URL);
+            });
+        }
+
         /** Switches to the downloaded update and reloads the app. */
         @JavascriptInterface
         public void applyWebUpdate() {
@@ -606,6 +911,118 @@ public class MainActivity extends AppCompatActivity {
                 webView.clearCache(false);
                 webView.loadUrl(APP_START_URL);
             });
+        }
+
+        /**
+         * Opens the system share sheet for a lyrics-card PNG (base64). Returns false when the image
+         * is invalid or could not be written, so the page can fall back. Decoding and the file write
+         * run on the bridge thread; only the chooser launch hops to the UI thread.
+         */
+        @JavascriptInterface
+        public boolean shareImage(final String base64Png, final String fileName, final String title) {
+            if (destroyed) return false;
+            final byte[] png = decodeCardPng(base64Png);
+            if (png == null) return false;
+            final Uri uri;
+            try {
+                uri = writeCardToCache(png, safeCardFileName(fileName));
+            } catch (IOException | RuntimeException e) {
+                return false;
+            }
+            final String text = title == null ? "" : title.trim();
+            runOnUiThread(() -> {
+                if (destroyed) return;
+                Intent send = new Intent(Intent.ACTION_SEND)
+                        .setType("image/png")
+                        .putExtra(Intent.EXTRA_STREAM, uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                // ClipData carries the read grant through the chooser to the picked app
+                send.setClipData(ClipData.newRawUri(text, uri));
+                if (!text.isEmpty()) {
+                    send.putExtra(Intent.EXTRA_TITLE, text);
+                    send.putExtra(Intent.EXTRA_TEXT, text);
+                }
+                try {
+                    startActivity(Intent.createChooser(send, null));
+                } catch (ActivityNotFoundException ignored) {
+                    // No app can receive images; nothing else to try.
+                }
+            });
+            return true;
+        }
+
+        /**
+         * Saves a lyrics-card PNG (base64) to Pictures/LyricWave. Android 10+ only (MediaStore, no
+         * permission); returns false on older versions or on failure so the page can offer Share.
+         */
+        @JavascriptInterface
+        public boolean saveImage(final String base64Png, final String fileName) {
+            if (destroyed || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false;
+            final byte[] png = decodeCardPng(base64Png);
+            if (png == null) return false;
+            try {
+                return saveCardToGallery(png, safeCardFileName(fileName));
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
+
+        /** True when saveImage() can work on this Android version. */
+        @JavascriptInterface
+        public boolean canSaveImage() {
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q;
+        }
+
+        /**
+         * Saves a library backup (base64 JSON) to Download/LyricWave. Android 10+ only (MediaStore,
+         * no permission); returns false otherwise so the page can offer shareFile instead.
+         */
+        @JavascriptInterface
+        public boolean saveFile(final String base64Json, final String fileName) {
+            if (destroyed || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false;
+            final byte[] json = decodeExportJson(base64Json);
+            if (json == null) return false;
+            try {
+                return saveExportToDownloads(json, safeExportFileName(fileName));
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
+
+        /** True when saveFile() can work on this Android version. */
+        @JavascriptInterface
+        public boolean canSaveFile() {
+            return Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q;
+        }
+
+        /** Opens the share sheet for a library backup (base64 JSON), e.g. to Drive or email. */
+        @JavascriptInterface
+        public boolean shareFile(final String base64Json, final String fileName, final String title) {
+            if (destroyed) return false;
+            final byte[] json = decodeExportJson(base64Json);
+            if (json == null) return false;
+            final Uri uri;
+            try {
+                uri = writeExportToCache(json, safeExportFileName(fileName));
+            } catch (IOException | RuntimeException e) {
+                return false;
+            }
+            final String text = title == null ? "" : title.trim();
+            runOnUiThread(() -> {
+                if (destroyed) return;
+                Intent send = new Intent(Intent.ACTION_SEND)
+                        .setType(EXPORT_MIME)
+                        .putExtra(Intent.EXTRA_STREAM, uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                send.setClipData(ClipData.newRawUri(text, uri));
+                if (!text.isEmpty()) send.putExtra(Intent.EXTRA_TITLE, text);
+                try {
+                    startActivity(Intent.createChooser(send, null));
+                } catch (ActivityNotFoundException ignored) {
+                    // No app can receive files; nothing else to try.
+                }
+            });
+            return true;
         }
 
         /** hex: "#RGB" or "#RRGGBB". Ignored if malformed. */

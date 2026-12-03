@@ -26,12 +26,22 @@ import { searchTracks, SearchSource } from './search.js';
 import { LastFmSource } from './lastfm.js';
 import { PhoneMediaSource } from './phone-source.js';
 import { UnifiedSyncEngine } from './engine.js';
-import { ReelVisualizer } from './reel.js';
+import { ReelVisualizer, WORD_STYLES } from './reel.js';
 import { AudioReactive } from './audio-reactive.js';
 import { translateLyrics, defaultTargetLang, TRANSLATE_LANGUAGES, TranslationQuotaError } from './translate.js';
 import { BeatVisuals } from './visuals.js';
-import { LyricCardMaker } from './card.js';
+import { kineticRoles } from './kinetic.js';
 import { ProjectMVisualizer, isProjectMSupported } from './projectm-visualizer.js';
+import { LyricCardMaker } from './card.js';
+import { LibraryCollector } from './library.js';
+import { MusicBrainzClient } from './musicbrainz.js';
+import { LibraryView, rowArtUrl } from './library-view.js';
+import { OpenverseClient, playableOpenTrack } from './openverse.js';
+import { setUserLyricsProvider } from './lyrics.js';
+import { UserLyricsStore, UserLyricsDialog } from './user-lyrics.js';
+import { PlayQueue, RESTART_THRESHOLD_SEC } from './queue.js';
+import { PlaylistStore, PlaylistsView, PlaylistPicker } from './playlists.js';
+import { LibraryBackup, BackupFileError, backupFileName, describeCounts, describeRestore, MAX_BACKUP_BYTES } from './backup.js';
 import { signUp, logIn, logOut, getCurrentUser, updateUserPreferences, deleteCurrentAccount } from './user-auth.js';
 
 // DOM Elements: Navigation Tabs
@@ -45,6 +55,7 @@ const tabPanels = {
   search: document.getElementById('panelSearch'),
   charts: document.getElementById('panelCharts'),
   news: document.getElementById('panelNews'),
+  library: document.getElementById('panelLibrary'),
   connect: document.getElementById('panelConnect'),
   lastfm: document.getElementById('panelLastfm'),
   spotify: document.getElementById('panelSpotify')
@@ -175,6 +186,8 @@ const moreSheetHandle = document.getElementById('moreSheetHandle');
 const btnCloseMoreSheet = document.getElementById('btnCloseMoreSheet');
 const btnMoreOpenSettings = document.getElementById('btnMoreOpenSettings');
 const animStyleButtons = document.querySelectorAll('.anim-style-btn');
+const lyricFontButtons = document.querySelectorAll('.lyric-font-btn');
+const lyricColorButtons = document.querySelectorAll('.lyric-color-btn');
 const beatSyncStatus = document.getElementById('beatSyncStatus');
 const beatSyncHint = document.getElementById('beatSyncHint');
 const btnEnableAudioMode = document.getElementById('btnEnableAudioMode');
@@ -188,6 +201,7 @@ const trackSourceBadge = document.getElementById('trackSourceBadge');
 const trackTitle = document.getElementById('trackTitle');
 const trackArtist = document.getElementById('trackArtist');
 const trackAlbum = document.getElementById('trackAlbum');
+const trackLicense = document.getElementById('trackLicense');
 const btnPlayPause = document.getElementById('btnPlayPause');
 const iconPlay = document.getElementById('iconPlay');
 const iconPause = document.getElementById('iconPause');
@@ -197,6 +211,11 @@ const btnResync = document.getElementById('btnResync');
 const btnListenAgain = document.getElementById('btnListenAgain');
 const btnShareSong = document.getElementById('btnShareSong');
 const btnMakeLyricCard = document.getElementById('btnMakeLyricCard');
+const btnEditUserLyrics = document.getElementById('btnEditUserLyrics');
+const userLyricsBackdrop = document.getElementById('userLyricsBackdrop');
+const lyricsCredit = document.getElementById('lyricsCredit');
+const lyricsCreditText = document.getElementById('lyricsCreditText');
+const btnLyricsCreditEdit = document.getElementById('btnLyricsCreditEdit');
 const lyricCardBackdrop = document.getElementById('lyricCardBackdrop');
 const firstRunHint = document.getElementById('firstRunHint');
 const btnDismissFirstRun = document.getElementById('btnDismissFirstRun');
@@ -274,19 +293,20 @@ const STORAGE_RECENT_SONGS_KEY = 'lyricwave_recent_songs';
 const STORAGE_FIRST_RUN_DISMISSED_KEY = 'lyricwave_first_run_dismissed';
 const STORAGE_DISCOVER_VIEW_KEY = 'lyricwave_discover_view';
 const STORAGE_ANIM_KEY = 'lyricwave_lyric_anim';
+const STORAGE_LYRIC_FONT_KEY = 'lyricwave_lyric_font';
+const STORAGE_LYRIC_COLOR_KEY = 'lyricwave_lyric_color';
 const STORAGE_HAPTICS_KEY = 'lyricwave_haptics';
 const MAX_RECENT_SONGS = 10;
 
 /** Every theme the UI offers (order = swatch order). Light themes tell the system bars to use dark icons. */
-const THEME_IDS = ['adaptive', 'aurora', 'vinyl', 'paper', 'neon', 'pixel', 'minimal', 'sunset', 'ocean', 'sakura', 'mono', 'synthwave', 'forest'];
-const ANIM_STYLES = ['pulse', 'reveal', 'karaoke', 'minimal'];
+const THEME_IDS = ['indigo', 'adaptive', 'aurora', 'vinyl', 'paper', 'neon', 'pixel', 'minimal', 'sunset', 'ocean', 'sakura', 'mono', 'synthwave', 'forest'];
+const ANIM_STYLES = ['pulse', 'reveal', 'karaoke', 'kinetic', 'typewriter', 'blur', 'wave', 'neon', 'flip', 'minimal'];
+/** Styles that follow the beat (CSS --beat / --vocal / --energy); the rest ignore the audio analysis. */
+const REACTIVE_STYLES = new Set(['pulse', 'karaoke', 'kinetic', 'neon']);
 const DEFAULT_ANIM_STYLE = 'pulse';
 
 function getDefaultTheme() {
-  if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
-    return 'paper';
-  }
-  return 'aurora';
+  return 'indigo';
 }
 
 function safeGet(key) {
@@ -574,10 +594,12 @@ function updateMediaSessionMetadata(track) {
       );
     }
 
+    // Open tracks carry their license in the album line so the credit reaches the lock screen too.
+    const openCredit = track.openTrack ? (track.openTrack.licenseLabel || track.openTrack.license) : '';
     navigator.mediaSession.metadata = new MediaMetadata({
       title: track.title,
       artist: track.artist || track.artists || 'Unknown Artist',
-      album: track.album || '',
+      album: [track.album || '', openCredit].filter(Boolean).join(' · '),
       artwork
     });
 
@@ -697,7 +719,8 @@ function applyReelState(state, effectiveMs) {
   const style = currentAnimStyle;
   if (reelContainer.dataset.anim !== style) reelContainer.dataset.anim = style;
 
-  const wordMode = Boolean(state.wordByWordMode) && style !== 'minimal';
+  // Kinetic, typewriter, blur, wave, neon and flip always play word by word as each word is sung.
+  const wordMode = (Boolean(state.wordByWordMode) || WORD_STYLES.has(style)) && style !== 'minimal';
   const currentIdx = state.currentWordIndex;
 
   for (let i = 0; i < reelWordElements.length; i++) {
@@ -724,7 +747,7 @@ function applyReelState(state, effectiveMs) {
     }
   }
 
-  const reactive = style === 'pulse' || style === 'karaoke';
+  const reactive = REACTIVE_STYLES.has(style);
   setReelVar('--beat', 'beat', reactive ? Number(state.beat) : 0);
   setReelVar('--vocal', 'vocal', reactive ? Number(state.vocal) : 0);
   setReelVar('--energy', 'energy', reactive ? Number(state.energy) : 0);
@@ -742,7 +765,7 @@ function updateStageTick(tick) {
     shownDurationText = durationText;
     timeDuration.textContent = durationText;
   }
-  progressBarFill.style.width = `${tick.progressPercent.toFixed(2)}%`;
+  progressBarFill.style.transform = `scaleX(${(tick.progressPercent / 100).toFixed(4)})`;
   const progressInt = Math.round(tick.progressPercent);
   if (progressInt !== shownProgressInt) {
     shownProgressInt = progressInt;
@@ -759,8 +782,7 @@ function updateStageTick(tick) {
       try { frame = audioReactive.getFrame(tick.effectiveMs); } catch { frame = null; }
     }
     if (beatVisuals?.active) beatVisuals.render(frame, performance.now());
-    if (projectmOn) projectm.render(frame, tick.isPlaying);
-  }
+    if (projectmOn) projectm.render(frame, tick.isPlaying);  }
 }
 
 /** Artwork for the stage header and the mini player, with a glyph fallback when missing or broken. */
@@ -786,6 +808,127 @@ function setArtwork(url) {
   return clean;
 }
 
+/**
+ * Credit line for openly licensed songs (Free music): license, creator and host, linked to the
+ * license and the song's page. CC licenses require it wherever the song plays; hidden otherwise.
+ */
+function renderTrackLicense(track) {
+  if (!trackLicense) return;
+  const ot = track?.openTrack;
+  if (!ot) {
+    trackLicense.replaceChildren();
+    trackLicense.classList.add('hidden');
+    return;
+  }
+  const link = (text, href) => {
+    const clean = sanitizeUrl(href);
+    if (!clean || !/^https:/i.test(clean)) {
+      const span = document.createElement('span');
+      span.textContent = text;
+      return span;
+    }
+    const a = document.createElement('a');
+    a.href = clean;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.textContent = text;
+    return a;
+  };
+  const parts = [link(ot.licenseLabel || ot.license, ot.licenseUrl)];
+  if (ot.creator) parts.push(link(ot.creator, ot.creatorUrl));
+  if (ot.provider) parts.push(link(`via ${ot.provider}`, ot.landingUrl));
+  const nodes = [];
+  parts.forEach((el, i) => {
+    if (i) nodes.push(document.createTextNode(' · '));
+    nodes.push(el);
+  });
+  trackLicense.replaceChildren(...nodes);
+  trackLicense.title = ot.attribution || '';
+  trackLicense.classList.remove('hidden');
+}
+
+// Free music queue ("Play all", auto-advance, Next / Previous, shuffle). See queue.js.
+const playQueue = new PlayQueue();
+const sheetQueueSection = document.getElementById('sheetQueueSection');
+const btnQueueNext = document.getElementById('btnQueueNext');
+const btnQueuePrev = document.getElementById('btnQueuePrev');
+const btnQueueShuffle = document.getElementById('btnQueueShuffle');
+const queueNextHint = document.getElementById('queueNextHint');
+const queueShuffleHint = document.getElementById('queueShuffleHint');
+
+function playQueueItem(item) {
+  const track = item ? playableOpenTrack(item) : null;
+  if (!track) return false;
+  // Reconnecting would stop the source and report it idle, which collapses the stage between songs
+  if (engine.currentSource !== searchSource) engine.connectSource(searchSource);
+  searchSource.selectTrack(track, true);
+  return true;
+}
+
+function playNextInQueue() {
+  if (!playQueue.hasNext) return false;
+  return playQueueItem(playQueue.next());
+}
+
+/** Previous restarts the song after its first few seconds, like most players. */
+function playPreviousInQueue() {
+  if (!playQueue.active) return false;
+  const positionSec = engine.track ? engine.getEffectivePositionMs() / 1000 : 0;
+  if (positionSec > RESTART_THRESHOLD_SEC || !playQueue.hasPrevious) {
+    engine.seek(0);
+    return true;
+  }
+  return playQueueItem(playQueue.previous());
+}
+
+/** Show / hide the queue rows in the More sheet and the lock-screen Next / Previous buttons. */
+function updateQueueControls() {
+  const on = playQueue.active;
+  sheetQueueSection?.classList.toggle('hidden', !on);
+  btnQueueShuffle?.classList.toggle('hidden', playQueue.length < 3);
+  if (btnQueueNext) btnQueueNext.disabled = !playQueue.hasNext;
+  if (queueNextHint) {
+    const next = playQueue.upNext;
+    queueNextHint.textContent = on
+      ? (next ? `${playQueue.position} of ${playQueue.length} · Up next: ${next.title}` : `${playQueue.position} of ${playQueue.length} · Last song`)
+      : '';
+  }
+  btnQueueShuffle?.setAttribute('aria-pressed', playQueue.shuffle ? 'true' : 'false');
+  if (queueShuffleHint) queueShuffleHint.textContent = playQueue.shuffle ? 'On' : 'Off';
+  if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+    try {
+      navigator.mediaSession.setActionHandler('nexttrack', on && playQueue.hasNext ? () => playNextInQueue() : null);
+      navigator.mediaSession.setActionHandler('previoustrack', on ? () => playPreviousInQueue() : null);
+    } catch {}
+  }
+}
+
+btnQueueNext?.addEventListener('click', () => { playNextInQueue(); updateQueueControls(); });
+btnQueuePrev?.addEventListener('click', () => { playPreviousInQueue(); updateQueueControls(); });
+btnQueueShuffle?.addEventListener('click', () => {
+  playQueue.setShuffle(!playQueue.shuffle);
+  updateQueueControls();
+});
+
+// Your lyrics: lyrics the user saved for a song are used before LRCLIB (see user-lyrics.js).
+const userLyricsStore = new UserLyricsStore();
+setUserLyricsProvider((track) => userLyricsStore.lyricsFor(track));
+
+// Library (open track collector): every played song is stored in IndexedDB and matched to MusicBrainz.
+const libraryCollector = new LibraryCollector({
+  mb: new MusicBrainzClient({ apiBase: (CONFIG && CONFIG.API_BASE_URL) ? CONFIG.API_BASE_URL : '' }),
+  onChange: () => libraryView?.refresh(),
+  onResolved: (track, row) => {
+    // Hand the stable ids back to the song on screen so later lookups key on the same thing.
+    const live = engine?.track;
+    if (!live || live.id !== track.id || !row?.mbid) return;
+    live.mbid = row.mbid;
+    if (row.isrc) live.isrc = row.isrc;
+    live.stableId = row.id;
+  }
+});
+let libraryView = null;
+
 const engine = new UnifiedSyncEngine({
   onTrackChange: (track) => {
     hasTrack = true;
@@ -805,6 +948,7 @@ const engine = new UnifiedSyncEngine({
     trackArtist.textContent = artistText;
     trackAlbum.textContent = track.album || '';
     trackAlbum.classList.toggle('hidden', !track.album);
+    renderTrackLicense(track);
     if (miniTitle) miniTitle.textContent = track.title;
     if (miniArtist) miniArtist.textContent = artistText;
     if (phoneNowTitle) phoneNowTitle.textContent = track.title;
@@ -814,6 +958,9 @@ const engine = new UnifiedSyncEngine({
     if (track.isApproximate || track.source === 'lastfm') {
       trackSourceBadge.textContent = 'APPROXIMATE';
       trackSourceBadge.title = 'Last.fm sync starts at 0s on track change. Use the sync offset in the More sheet to calibrate.';
+    } else if (track.openTrack) {
+      trackSourceBadge.textContent = 'FREE MUSIC';
+      trackSourceBadge.title = 'Openly licensed song from Openverse';
     } else {
       trackSourceBadge.textContent = track.source?.toUpperCase() || 'LIVE';
       trackSourceBadge.title = '';
@@ -841,8 +988,14 @@ const engine = new UnifiedSyncEngine({
       else updateStageChrome();
     }
 
+    // Playing anything that isn't the queue's current song ends the Free music queue
+    if (playQueue.active && !playQueue.isCurrent(track.id)) playQueue.clear();
+    updateQueueControls();
+
     // Persist song to recently identified list
     saveRecentSong(track);
+    // Collect it into the Library (matching to MusicBrainz runs in the background, 1 request/s)
+    libraryCollector.collect(track).catch((err) => console.warn('Library collect failed:', err));
 
     // Update Media Session API metadata & Lock screen controls
     updateMediaSessionMetadata(track);
@@ -901,8 +1054,7 @@ const engine = new UnifiedSyncEngine({
     if (stageOpen) centerActiveLine(prefersReducedMotion() ? 'auto' : 'smooth');
 
     // 2. Update OLED Reel Centered Box
-    updateReelLine(lineIndex);
-  },
+    updateReelLine(lineIndex);  },
 
   onTick: (tick) => {
     // Mini player progress line: ~4 updates per second is plenty for a 2px bar.
@@ -1132,7 +1284,7 @@ btnMiniPlay?.addEventListener('click', (e) => {
 function wantAudioReactive() {
   if (!stageOpen || document.hidden) return false;
   // Fullscreen always runs the beat visuals, whatever the lyric animation style.
-  return currentAnimStyle === 'pulse' || currentAnimStyle === 'karaoke' || isReelFullscreen();
+  return REACTIVE_STYLES.has(currentAnimStyle) || isReelFullscreen();
 }
 
 /** Start/stop audio-reactive analysis to match the UI state. Resolves to the resulting mode. */
@@ -1165,7 +1317,7 @@ document.addEventListener('visibilitychange', () => {
 
 function updateBeatSyncUI() {
   const mode = audioReactive.mode;
-  const reactiveStyle = currentAnimStyle === 'pulse' || currentAnimStyle === 'karaoke';
+  const reactiveStyle = REACTIVE_STYLES.has(currentAnimStyle);
   const nativeOk = AudioReactive.isNativeAvailable();
   if (beatSyncStatus) {
     beatSyncStatus.textContent = mode === 'audio' ? 'Following the music'
@@ -1181,6 +1333,70 @@ function updateBeatSyncUI() {
   }
   btnEnableAudioMode?.classList.toggle('hidden', !(reactiveStyle && nativeOk && mode !== 'audio'));
 }
+
+// --- Lyric text: font and colour overrides (scoped to the reel; 'default' / 'theme' follow the theme)
+const LYRIC_FONTS = {
+  default: '',
+  serif: '"Playfair Display", Georgia, serif',
+  modern: '"Inter", -apple-system, system-ui, sans-serif',
+  mono: '"JetBrains Mono", ui-monospace, monospace',
+  bold: '"Anton", Impact, "Arial Black", sans-serif',
+  soft: '"Fraunces", Georgia, serif'
+};
+const LYRIC_COLORS = {
+  theme: '',
+  white: '#ffffff',
+  cyan: '#22d3ee',
+  pink: '#f472b6',
+  gold: '#fbbf24',
+  green: '#4ade80',
+  violet: '#a78bfa'
+};
+
+function markChoice(buttons, attr, value) {
+  buttons.forEach((btn) => {
+    const on = btn.dataset[attr] === value;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+}
+
+function applyLyricFont(id, { persist = true } = {}) {
+  const key = Object.hasOwn(LYRIC_FONTS, id) ? id : 'default';
+  if (persist) safeSet(STORAGE_LYRIC_FONT_KEY, key);
+  if (LYRIC_FONTS[key]) reelContainer.style.setProperty('--reel-font', LYRIC_FONTS[key]);
+  else reelContainer.style.removeProperty('--reel-font');
+  markChoice(lyricFontButtons, 'lyricFont', key);
+}
+
+function applyLyricColor(id, { persist = true } = {}) {
+  const key = Object.hasOwn(LYRIC_COLORS, id) ? id : 'theme';
+  if (persist) safeSet(STORAGE_LYRIC_COLOR_KEY, key);
+  const color = LYRIC_COLORS[key];
+  ['--reel-text-color', '--reel-word-revealed', '--reel-word-unrevealed', '--accent'].forEach((name) => {
+    if (!color) reelContainer.style.removeProperty(name);
+  });
+  if (color) {
+    reelContainer.style.setProperty('--reel-text-color', color);
+    reelContainer.style.setProperty('--reel-word-revealed', color);
+    reelContainer.style.setProperty('--reel-word-unrevealed', `color-mix(in srgb, ${color} 38%, transparent)`);
+    reelContainer.style.setProperty('--accent', color);
+  }
+  markChoice(lyricColorButtons, 'lyricColor', key);
+}
+
+lyricFontButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    haptic('light');
+    applyLyricFont(btn.dataset.lyricFont);
+  });
+});
+lyricColorButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    haptic('light');
+    applyLyricColor(btn.dataset.lyricColor);
+  });
+});
 
 // --- Lyric animation style
 function setAnimStyle(style, { persist = true } = {}) {
@@ -1535,6 +1751,15 @@ if (btnDismissTapBanner) {
 const searchSource = new SearchSource({
   onError: (errMsg) => {
     showAlert(errMsg, 'warning');
+  },
+  // Free music queue: move on when a song ends or its audio can't be played
+  onEnded: ({ failed, track }) => {
+    if (!track || !playQueue.isCurrent(track.id)) return;
+    if (!playQueue.hasNext) {
+      if (!failed) showAlert('That was the last song in the queue.', 'info');
+      return;
+    }
+    playQueueItem(playQueue.next());
   }
 });
 
@@ -2452,17 +2677,102 @@ if (btnSubSpotify) {
   btnSubSpotify.addEventListener('click', () => switchConnectSubTab('spotify'));
 }
 
-// Discover = Charts | News. Both views live under the single "Discover" nav item (#tabCharts);
-// #tabNews stays in the DOM (hidden) so a persisted 'news' tab and programmatic clicks keep working.
+// Discover = Charts | News | Library. All views live under the single "Discover" nav item (#tabCharts);
+// #tabNews and #tabLibrary stay in the DOM (hidden) so persisted tabs and programmatic clicks keep working.
 const discoverButtons = document.querySelectorAll('.segmented[data-segmented="discover"] .segmented-btn');
+const DISCOVER_VIEWS = ['charts', 'news', 'library'];
 
 function getDiscoverView() {
   try {
-    return localStorage.getItem(STORAGE_DISCOVER_VIEW_KEY) === 'news' ? 'news' : 'charts';
+    const saved = localStorage.getItem(STORAGE_DISCOVER_VIEW_KEY);
+    return DISCOVER_VIEWS.includes(saved) ? saved : 'charts';
   } catch {
     return 'charts';
   }
 }
+
+// Playlists of Free music songs (Library > Playlists, and the Add to playlist dialog)
+const playlistStore = new PlaylistStore();
+const libraryHelpers = { escapeHtml, icon, mediaThumbHtml, wireMediaThumbs };
+const playlistPickerBackdrop = document.getElementById('playlistPickerBackdrop');
+const playlistPicker = playlistPickerBackdrop ? new PlaylistPicker({
+  backdrop: playlistPickerBackdrop,
+  store: playlistStore,
+  collector: libraryCollector,
+  notify: (msg, type) => showAlert(msg, type),
+  onChange: () => libraryView?.refresh(),
+  onClose: () => {
+    const back = playlistPickerReturnFocus;
+    playlistPickerReturnFocus = null;
+    if (back?.isConnected) back.focus({ preventScroll: true });
+  }
+}) : null;
+let playlistPickerReturnFocus = null;
+playlistPickerBackdrop?.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') trapFocus(playlistPickerBackdrop, e);
+});
+
+libraryView = new LibraryView({
+  container: document.getElementById('libraryListContainer'),
+  filterInput: document.getElementById('libraryFilter'),
+  modeChips: document.querySelectorAll('.library-mode-bar .chip'),
+  countTag: document.getElementById('libraryCountTag'),
+  collector: libraryCollector,
+  helpers: { escapeHtml, icon, mediaThumbHtml, wireMediaThumbs },
+  openverse: new OpenverseClient(),
+  commercialToggle: document.getElementById('libraryCommercialOnly'),
+  subtitle: document.getElementById('librarySubtitle'),
+  notify: (msg, type) => showAlert(msg, type),
+  playlists: new PlaylistsView({
+    container: document.getElementById('libraryListContainer'),
+    store: playlistStore,
+    collector: libraryCollector,
+    helpers: libraryHelpers,
+    notify: (msg, type) => showAlert(msg, type),
+    onPlay: (row, queue) => libraryView?.onPlay(row, queue)
+  }),
+  onAddToPlaylist: (item) => {
+    playlistPickerReturnFocus = document.activeElement;
+    playlistPicker?.open(item);
+  },
+  // Similar artists that aren't in the library open Search, pre-filled with their name
+  onSearch: (query) => {
+    document.getElementById('tabSearch')?.click();
+    if (searchInput && query) {
+      searchInput.value = query;
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+      searchInput.focus({ preventScroll: true });
+    }
+  },
+  onPlay: (row, queue) => {
+    engine.connectSource(searchSource);
+    // Free music (saved row or search result): play the full openly licensed audio file, and
+    // queue the rest of the list it was played from.
+    if (row.openTrack && queue?.items?.length) {
+      playQueueItem(playQueue.setItems(queue.items, queue.index, { label: queue.label }));
+      return;
+    }
+    const open = row.openTrack ? playableOpenTrack(row) : null;
+    if (open) {
+      playQueue.clear();
+      searchSource.selectTrack(open, true);
+      return;
+    }
+    searchSource.selectTrack({
+      id: `library_${row.id}`,
+      title: row.title,
+      artist: row.artist,
+      album: row.album || '',
+      albumArt: row.sourceArt || rowArtUrl(row),
+      durationMs: row.durationSec > 0 ? row.durationSec * 1000 : 180000,
+      durationEstimated: !(row.durationSec > 0),
+      lrclibId: row.lrclibId || null,
+      mbid: row.mbid || null,
+      isrc: row.isrc || null,
+      source: 'library'
+    }, true);
+  }
+});
 
 function setDiscoverView(view) {
   try { localStorage.setItem(STORAGE_DISCOVER_VIEW_KEY, view); } catch {}
@@ -2478,10 +2788,12 @@ setDiscoverView(getDiscoverView());
 function activateTab(targetTab) {
   activeTab = targetTab;
   localStorage.setItem(STORAGE_LAST_SOURCE_KEY, targetTab);
-  if (targetTab === 'charts' || targetTab === 'news') setDiscoverView(targetTab);
+  if (DISCOVER_VIEWS.includes(targetTab)) setDiscoverView(targetTab);
+  if (targetTab === 'library') libraryView?.show();
+  else libraryView?.hide();
 
-  // News is a view inside the Discover nav item, so Discover is the highlighted nav tab for both.
-  const navTarget = targetTab === 'news' ? 'charts' : targetTab;
+  // News and Library are views inside the Discover nav item, so Discover is the highlighted nav tab for all three.
+  const navTarget = DISCOVER_VIEWS.includes(targetTab) ? 'charts' : targetTab;
   sourceTabs.forEach(t => {
     const isCurrent = t.dataset.tab === navTarget;
     t.classList.toggle('active', isCurrent);
@@ -2501,7 +2813,7 @@ function activateTab(targetTab) {
 
   // Browsing (Listen / Search / Discover) must not end the song shown in the mini player: the source that
   // owns the live track keeps running. Phone and Connect tabs deliberately hand over to their own source.
-  const browsing = ['mic', 'search', 'charts', 'news'].includes(targetTab);
+  const browsing = ['mic', 'search', 'charts', 'news', 'library'].includes(targetTab);
   const keepLive = Boolean(engine.track) && browsing;
   const liveOwner = keepLive ? engine.currentSource : null;
 
@@ -2566,6 +2878,12 @@ function activateTab(targetTab) {
     if (!cachedNewsData) {
       loadNews(currentNewsSource);
     }
+  } else if (targetTab === 'library') {
+    if (!keepLive) {
+      engine.connectSource(searchSource);
+      engine.loadOffsetForSource('search');
+      updateOffsetUI();
+    }
   } else if (targetTab === 'mic') {
     if (!keepLive) {
       engine.connectSource(null);
@@ -2578,15 +2896,15 @@ function activateTab(targetTab) {
 sourceTabs.forEach((tab) => {
   tab.addEventListener('click', () => {
     let targetTab = tab.dataset.tab;
-    // Tapping the Discover nav item resumes the Discover view you last used (Charts or News).
-    if (tab === tabCharts && getDiscoverView() === 'news') targetTab = 'news';
+    // Tapping the Discover nav item resumes the Discover view you last used (Charts, News or Library).
+    if (tab === tabCharts) targetTab = getDiscoverView();
     activateTab(targetTab);
   });
 });
 
 discoverButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
-    const view = btn.dataset.discover === 'news' ? 'news' : 'charts';
+    const view = DISCOVER_VIEWS.includes(btn.dataset.discover) ? btn.dataset.discover : 'charts';
     if (activeTab !== view) activateTab(view);
   });
 });
@@ -2686,7 +3004,28 @@ function setLyricsStatus(iconName, text) {
   lyricsStatusText.innerHTML = `${icon(iconName, 'sm')} ${escapeHtml(text)}`;
 }
 
+/**
+ * One line under the lyrics saying where they come from and what rights they carry (LRCLIB
+ * community lyrics, or the user's own), with a button to add or edit the user's lyrics.
+ */
+function renderLyricsCredit(lyrics) {
+  if (!lyricsCredit) return;
+  const status = lyrics?.status;
+  if (!engine.track || !status || status === 'loading') {
+    lyricsCredit.classList.add('hidden');
+    return;
+  }
+  const rights = lyrics.rights;
+  if (lyricsCreditText) {
+    lyricsCreditText.textContent = rights?.credit || '';
+    lyricsCreditText.title = rights?.label ? `${rights.label}${rights.license && rights.license !== rights.label ? ` (${rights.license})` : ''}` : '';
+  }
+  if (btnLyricsCreditEdit) btnLyricsCreditEdit.textContent = rights?.source === 'user' ? 'Edit your lyrics' : 'Add your lyrics';
+  lyricsCredit.classList.remove('hidden');
+}
+
 function renderLyricsState(lyrics) {
+  renderLyricsCredit(lyrics);
   lineElements = [];
   reelWordElements = [];
   reelWordStates = [];
@@ -2835,10 +3174,12 @@ function renderLyricsState(lyrics) {
           : 'LRCLIB has no lyrics for this release. Try searching another version of the song.'}</p>
         <div class="lyrics-empty-actions">
           <button id="btnSearchLyricsManual" class="btn btn-sm btn-spotify" type="button">${icon('search', 'sm')} Search other versions</button>
+          <button id="btnAddLyricsFromEmpty" class="btn btn-sm btn-ghost" type="button">${icon('file-text', 'sm')} Add your lyrics</button>
           ${fromMic ? `<button id="btnRelistenFromEmpty" class="btn btn-sm btn-ghost" type="button">${icon('mic', 'sm')} Listen again</button>` : ''}
         </div>
       </div>
     `;
+    document.getElementById('btnAddLyricsFromEmpty')?.addEventListener('click', () => openUserLyrics());
     document.getElementById('btnSearchLyricsManual')?.addEventListener('click', () => {
       // Open Search pre-filled with the identified song and run it straight away.
       // The stage collapses to the mini player so the Search tab is actually visible.
@@ -2982,6 +3323,8 @@ function setTranslateLang(lang) {
   requestTranslations(engine.lyricsData);
 }
 
+let lineEnterTimer = 0;
+
 function updateReelLine(lineIndex) {
   const lyrics = engine.lyricsData;
   if (!lyrics || !lyrics.syncedLines) return;
@@ -3016,6 +3359,14 @@ function updateReelLine(lineIndex) {
   setTimeout(() => {
     reelLineBox.classList.remove('line-pulse');
   }, 220);
+  // Smooth line change: the new line (and the faint previous / next lines) ease in instead of snapping.
+  [reelLineText, reelPrevLine, reelNextLine].forEach((el) => el.classList.remove('line-enter'));
+  void reelLineText.offsetWidth;
+  [reelLineText, reelPrevLine, reelNextLine].forEach((el) => el.classList.add('line-enter'));
+  clearTimeout(lineEnterTimer);
+  lineEnterTimer = setTimeout(() => {
+    [reelLineText, reelPrevLine, reelNextLine].forEach((el) => el.classList.remove('line-enter'));
+  }, 420);
 
   const prevConverted = currentTranslations[lineIndex - 1] || lines[lineIndex - 1]?.text || '';
   const nextConverted = currentTranslations[lineIndex + 1] || lines[lineIndex + 1]?.text || '';
@@ -3038,10 +3389,14 @@ function updateReelLine(lineIndex) {
   }
 
   const fragment = document.createDocumentFragment();
-  rawWords.forEach((word) => {
+  // Kinetic style roles (lead / hero / box / accent / plain); only styled under data-anim="kinetic".
+  const roles = kineticRoles(rawWords);
+  rawWords.forEach((word, i) => {
     const span = document.createElement('span');
     span.className = 'reel-word';
     span.textContent = word;
+    span.dataset.k = roles[i];
+    span.style.setProperty('--i', i);
     fragment.appendChild(span);
     reelWordElements.push(span);
     reelWordStates.push(-1);
@@ -3491,6 +3846,31 @@ btnMakeLyricCard?.addEventListener('click', () => {
   openLyricCard();
 });
 
+// Your lyrics editor: save lyrics the user has rights to, then reload them for the song on screen
+const userLyricsDialog = userLyricsBackdrop ? new UserLyricsDialog({
+  backdrop: userLyricsBackdrop,
+  store: userLyricsStore,
+  notify: (msg, type) => showAlert(msg, type),
+  onSaved: (track) => {
+    if (engine.track && track && engine.track.id === track.id) engine.reloadLyrics();
+  },
+  onClose: () => { if (stageOpen) btnMoreSheet?.focus({ preventScroll: true }); }
+}) : null;
+
+function openUserLyrics() {
+  if (!userLyricsDialog) return;
+  userLyricsDialog.open(engine.track);
+}
+
+btnEditUserLyrics?.addEventListener('click', () => {
+  closeMoreSheet({ restoreFocus: false });
+  openUserLyrics();
+});
+btnLyricsCreditEdit?.addEventListener('click', () => openUserLyrics());
+userLyricsBackdrop?.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') trapFocus(userLyricsBackdrop, e);
+});
+
 lyricCardBackdrop?.addEventListener('keydown', (e) => {
   if (e.key === 'Tab') trapFocus(lyricCardBackdrop, e);
 });
@@ -3574,56 +3954,101 @@ if (settingsDialog) {
   });
 }
 
+const isShown = (el) => Boolean(el && !el.classList.contains('hidden'));
+
+/**
+ * True while a dialog or sheet covers the app. Global shortcuts (play, seek, sync, font size...)
+ * stay off then, so keys typed in a dialog never act on the song behind it.
+ * @param {{ ignoreSheet?: boolean }} [opts]
+ */
+function isOverlayOpen({ ignoreSheet = false } = {}) {
+  return (!ignoreSheet && sheetOpen)
+    || isShown(settingsBackdrop)
+    || isShown(shortcutsBackdrop)
+    || Boolean(lyricCard?.isOpen)
+    || Boolean(userLyricsDialog?.isOpen)
+    || Boolean(playlistPicker?.isOpen)
+    || isShown(micConsentBackdrop)
+    || isShown(document.getElementById('authBackdrop'));
+}
+
+/**
+ * Shortcut that toggles one dialog: closes it when open; opens it from the app or the More sheet
+ * (closing the sheet, like its buttons do); does nothing while a different dialog is up.
+ */
+function toggleDialogShortcut(isOpenNow, open, close) {
+  if (isOpenNow) { close(); return; }
+  if (isOverlayOpen({ ignoreSheet: true })) return;
+  if (sheetOpen) closeMoreSheet({ restoreFocus: false });
+  open();
+}
+
 // Desktop Keyboard Shortcuts & Navigation
 window.addEventListener('keydown', (e) => {
   // If user is currently focused on an editable input/textarea/select, don't trigger global hotkeys
   const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
   const isInputActive = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select' || document.activeElement?.isContentEditable;
+  const plainKey = !e.ctrlKey && !e.metaKey && !e.altKey;
 
-  // Escape to close any open dialogs or exit fullscreen
+  // Escape closes the topmost layer: a dialog, then the More sheet, then fullscreen, then the stage.
+  // (The account dialog handles its own Escape and stops it before it gets here.)
   if (e.key === 'Escape') {
-    if (!settingsBackdrop.classList.contains('hidden')) {
+    if (isShown(settingsBackdrop)) {
       closeSettings();
-      return;
-    }
-    if (shortcutsBackdrop && !shortcutsBackdrop.classList.contains('hidden')) {
+    } else if (isShown(shortcutsBackdrop)) {
       closeShortcuts();
-      return;
-    }
-    if (lyricCard?.isOpen) {
+    } else if (lyricCard?.isOpen) {
       lyricCard.close();
-      return;
-    }
-    if (micConsentBackdrop && !micConsentBackdrop.classList.contains('hidden')) {
+    } else if (userLyricsDialog?.isOpen) {
+      userLyricsDialog.close();
+    } else if (playlistPicker?.isOpen) {
+      playlistPicker.close();
+    } else if (isShown(micConsentBackdrop)) {
       micConsentBackdrop.classList.add('hidden');
-      return;
-    }
-    if (sheetOpen) {
+    } else if (sheetOpen) {
       closeMoreSheet();
-      return;
-    }
-    if (isReelFullscreen()) {
+    } else if (isReelFullscreen()) {
       toggleFullscreen();
-      return;
-    }
-    // Escape collapses the stage to the mini player.
-    if (stageOpen) {
+    } else if (stageOpen) {
       closeStage({ userInitiated: true });
+    } else {
       return;
     }
+    e.preventDefault();
+    return;
   }
 
   if (isInputActive) return;
   if (e.defaultPrevented) return; // a focused control (e.g. the seek slider) already handled this key
 
+  // Dialog toggles: each closes its own dialog, and opens it unless a different dialog is up.
+  // 'S': Settings
+  if ((e.key === 's' || e.key === 'S') && plainKey) {
+    e.preventDefault();
+    toggleDialogShortcut(isShown(settingsBackdrop), openSettings, closeSettings);
+    return;
+  }
+
+  // 'C': Lyrics card maker for the current song
+  if ((e.key === 'c' || e.key === 'C') && plainKey) {
+    e.preventDefault();
+    toggleDialogShortcut(Boolean(lyricCard?.isOpen), openLyricCard, () => lyricCard?.close());
+    return;
+  }
+
+  // '?' (Shift + '/'): keyboard shortcuts cheat-sheet
+  if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
+    e.preventDefault();
+    toggleDialogShortcut(isShown(shortcutsBackdrop), openShortcuts, closeShortcuts);
+    return;
+  }
+
+  // Everything below acts on the song, so it stays off while a dialog or the More sheet is open
+  // (Space then keeps its native meaning: press the focused button).
+  if (isOverlayOpen()) return;
+
   // 'Space': play / pause on the stage; otherwise toggle microphone listening (or play/pause a search track)
-  if (e.code === 'Space' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    const overlayOpen = sheetOpen
-      || !settingsBackdrop.classList.contains('hidden')
-      || (shortcutsBackdrop && !shortcutsBackdrop.classList.contains('hidden'))
-      || lyricCard?.isOpen
-      || (micConsentBackdrop && !micConsentBackdrop.classList.contains('hidden'));
-    if (overlayOpen) return;
+  if (e.code === 'Space' && plainKey) {
     // On the stage, real controls keep their native Space behaviour (except the collapse button, which has
     // focus right after the stage opens); elsewhere Space keeps meaning "listen" as before.
     if (stageOpen) {
@@ -3643,45 +4068,25 @@ window.addEventListener('keydown', (e) => {
   }
 
   // 'F' or 'f': Fullscreen reel mode toggle
-  if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+  if ((e.key === 'f' || e.key === 'F') && plainKey) {
     e.preventDefault();
     toggleFullscreen();
     return;
   }
 
+  // '>' / '<': next / previous song in the Free music queue
+  if ((e.key === '>' || e.key === '<') && !e.ctrlKey && !e.metaKey && !e.altKey && playQueue.active) {
+    e.preventDefault();
+    if (e.key === '>') playNextInQueue();
+    else playPreviousInQueue();
+    updateQueueControls();
+    return;
+  }
+
   // 'N' or 'n': next projectM preset while it runs fullscreen
-  if ((e.key === 'n' || e.key === 'N') && !e.ctrlKey && !e.metaKey && !e.altKey && projectm?.active && projectm.ready) {
+  if ((e.key === 'n' || e.key === 'N') && plainKey && projectm?.active && projectm.ready) {
     e.preventDefault();
     projectm.nextPreset(true);
-    return;
-  }
-
-  // 'S' or 's': Settings dialog toggle
-  if ((e.key === 's' || e.key === 'S') && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    e.preventDefault();
-    if (settingsBackdrop.classList.contains('hidden')) {
-      openSettings();
-    } else {
-      closeSettings();
-    }
-    return;
-  }
-
-  // 'C' or 'c': Lyrics card maker for the current song
-  if ((e.key === 'c' || e.key === 'C') && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    e.preventDefault();
-    if (lyricCard?.isOpen) lyricCard.close(); else openLyricCard();
-    return;
-  }
-
-  // '?' or '/': Open keyboard shortcuts cheat-sheet
-  if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
-    e.preventDefault();
-    if (shortcutsBackdrop.classList.contains('hidden')) {
-      openShortcuts();
-    } else {
-      closeShortcuts();
-    }
     return;
   }
 
@@ -3939,6 +4344,133 @@ if (settingDebugMode) {
 }
 
 
+// Library backup: one JSON file with songs, artists, playlists and your lyrics (see backup.js).
+// Android saves it to Download/LyricWave (or shares it); browsers download it.
+const libraryBackup = new LibraryBackup({
+  library: libraryCollector.store,
+  playlists: playlistStore,
+  userLyrics: userLyricsStore,
+  exclusive: (fn) => libraryCollector.exclusive(fn)
+});
+const btnBackupLibrary = document.getElementById('btnBackupLibrary');
+const btnRestoreLibrary = document.getElementById('btnRestoreLibrary');
+const restoreLibraryFile = document.getElementById('restoreLibraryFile');
+
+/** The Android app's file bridge (saveFile / shareFile, app 1.3.0+), or null elsewhere. */
+function nativeFileBridge() {
+  try {
+    const bridge = window.LyricWaveNative;
+    return bridge && typeof bridge.shareFile === 'function' ? bridge : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Disables a Settings button and shows `busyText` on it until the returned function is called. */
+function markBusy(btn, busyText) {
+  if (!btn) return () => {};
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = busyText;
+  btn.setAttribute('aria-busy', 'true');
+  return () => {
+    btn.disabled = false;
+    btn.textContent = label;
+    btn.removeAttribute('aria-busy');
+  };
+}
+
+/** UTF-8 text as base64, in chunks so large backups don't overflow the call stack. */
+function textToBase64(text) {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+async function backupLibrary() {
+  if (!btnBackupLibrary || btnBackupLibrary.disabled) return;
+  const native = nativeFileBridge();
+  // The Android WebView ignores downloads; older app versions have no file bridge
+  if (IS_NATIVE_APP && !native) {
+    showAlert('Update the LyricWave app to back up your library.', 'warning');
+    return;
+  }
+  const done = markBusy(btnBackupLibrary, 'Backing up…');
+  try {
+    const data = await libraryBackup.export();
+    const counts = describeCounts(data.counts);
+    if (!counts) {
+      showAlert('Your library is empty, so there is nothing to back up yet.', 'info');
+      return;
+    }
+    const text = JSON.stringify(data, null, 2);
+    const name = backupFileName();
+    if (native) {
+      const b64 = textToBase64(text);
+      let saved = false;
+      try { saved = native.canSaveFile?.() !== false && native.saveFile?.(b64, name) === true; } catch { saved = false; }
+      if (saved) {
+        showAlert(`Backed up ${counts} to Download/LyricWave.`, 'success');
+      } else {
+        let shared = false;
+        try { shared = native.shareFile(b64, name, 'LyricWave library backup') === true; } catch { shared = false; }
+        showAlert(shared ? 'Pick where to keep your backup.' : 'Couldn’t save the backup on this device.', shared ? 'info' : 'warning');
+      }
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    showAlert(`Backed up ${counts}.`, 'success');
+  } catch (err) {
+    console.warn('Library backup failed:', err);
+    showAlert('Couldn’t make the backup on this device.', 'warning');
+  } finally {
+    done();
+  }
+}
+
+async function restoreLibrary(file) {
+  if (!file) return;
+  // Clearing the picker afterwards lets the same file be chosen again
+  const clearPicker = () => { if (restoreLibraryFile) restoreLibraryFile.value = ''; };
+  if (file.size > MAX_BACKUP_BYTES) {
+    showAlert('That file is too large to be a LyricWave backup.', 'warning');
+    clearPicker();
+    return;
+  }
+  const done = markBusy(btnRestoreLibrary, 'Restoring…');
+  try {
+    const result = await libraryBackup.restore(await file.text());
+    const changed = describeCounts(result.added) || describeCounts(result.updated);
+    showAlert(describeRestore(result), changed ? 'success' : 'info');
+    libraryView?.refresh();
+  } catch (err) {
+    console.warn('Library restore failed:', err);
+    showAlert(err instanceof BackupFileError ? err.message : 'Couldn’t restore that backup on this device.', 'warning');
+  } finally {
+    done();
+    clearPicker();
+  }
+}
+
+btnBackupLibrary?.addEventListener('click', backupLibrary);
+btnRestoreLibrary?.addEventListener('click', () => {
+  // Android app versions before 1.3.0 (no file bridge) can't open the file picker either
+  if (IS_NATIVE_APP && !nativeFileBridge()) {
+    showAlert('Update the LyricWave app to restore a backup.', 'warning');
+    return;
+  }
+  restoreLibraryFile?.click();
+});
+restoreLibraryFile?.addEventListener('change', () => restoreLibrary(restoreLibraryFile.files?.[0]));
+
 // "Clear All Data" handler: wipes everything LyricWave keeps on this device.
 async function clearAllLocalData() {
   try { mic.stop(); } catch {}
@@ -4101,8 +4633,81 @@ function setupNativeWebUpdates() {
 
   section?.classList.remove('hidden');
   render();
+  setupUpdateAdminPanel(bridge, { readInfo, render, applyUpdate });
   // An update finished downloading before this page loaded (e.g. during a previous session).
   if (readInfo().updateReady) promptReload();
+}
+
+/** Admin panel (Settings > App updates): versions, channel, notifications and roll back. */
+function setupUpdateAdminPanel(bridge, { render, applyUpdate }) {
+  const sec = document.getElementById('secUpdates');
+  if (!sec || typeof bridge.getUpdateAdminInfo !== 'function') return;
+  const installed = document.getElementById('updInstalled');
+  const latest = document.getElementById('updLatest');
+  const btnNow = document.getElementById('btnUpdNow');
+  const channel = document.getElementById('updChannel');
+  const notify = document.getElementById('updNotify');
+  const notifySub = document.getElementById('updNotifySub');
+  const btnRollback = document.getElementById('btnUpdRollback');
+
+  const read = () => {
+    try { return JSON.parse(bridge.getUpdateAdminInfo() || '{}'); } catch { return {}; }
+  };
+  const when = (seconds) => {
+    if (!seconds) return 'unknown';
+    return new Date(seconds * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  };
+  const label = (info) => {
+    if (info.ready) return 'Ready to install';
+    if (info.lastStatus === 'needs-app-update') return 'Needs a newer app';
+    if (info.lastStatus === 'error') return "Couldn't reach the server";
+    if (!info.latest) return info.paused ? 'Automatic updates paused' : 'Not checked yet';
+    if (info.latest > info.serving) return `Build ${when(info.latest)}`;
+    return 'You have the latest';
+  };
+
+  const paint = () => {
+    const info = read();
+    const onBuiltIn = !info.serving || info.serving === info.builtIn;
+    installed.textContent = `${onBuiltIn ? 'Built-in' : 'Update'} · ${when(info.serving)}`;
+    latest.textContent = label(info);
+    btnNow.textContent = info.ready ? 'Update now' : 'Check now';
+    channel.value = info.channel === 'test' ? 'test' : 'stable';
+    notify.checked = info.notifications !== false;
+    notifySub.textContent = info.notifications !== false && info.notificationsAllowed === false
+      ? 'Allow notifications for LyricWave in Android settings'
+      : 'Tap one to update';
+    btnRollback.disabled = onBuiltIn;
+    render();
+  };
+
+  btnNow.addEventListener('click', () => {
+    if (read().ready) { applyUpdate(); return; }
+    latest.textContent = 'Checking…';
+    try { bridge.checkForWebUpdate(); } catch {}
+    setTimeout(paint, 2500);
+    setTimeout(paint, 8000);
+  });
+  channel.addEventListener('change', () => {
+    try { bridge.setUpdateChannel(channel.value); } catch {}
+    showAlert(channel.value === 'test' ? 'Following test builds.' : 'Following stable updates.', 'info');
+    paint();
+  });
+  notify.addEventListener('change', () => {
+    try { bridge.setUpdateNotifications(notify.checked); } catch {}
+    setTimeout(paint, 800);
+  });
+  btnRollback.addEventListener('click', () => {
+    try { bridge.rollbackWebUpdate(); } catch {}
+  });
+
+  const prev = window.__lyricwaveWebUpdate;
+  window.__lyricwaveWebUpdate = (arg) => {
+    if (typeof prev === 'function') prev(arg);
+    paint();
+  };
+  sec.classList.remove('hidden');
+  paint();
 }
 
 // =====================================================================
@@ -4231,6 +4836,7 @@ function scheduleToastDismiss(toast, durationMs) {
  */
 function showAlert(message, type = 'info', options = {}) {
   if (!toastRegion) return;
+  if (type === 'error') type = 'danger'; // card.js / library / playlists report failures as 'error'
   const kind = Object.prototype.hasOwnProperty.call(TOAST_DURATION_MS, type) ? type : 'info';
   const duration = typeof options.duration === 'number' ? options.duration : TOAST_DURATION_MS[kind];
 
@@ -4340,6 +4946,8 @@ async function init() {
   applyFontScale(currentFontScale);
   setWordMode(isWordMode);
   setAnimStyle(currentAnimStyle, { persist: false });
+  applyLyricFont(safeGet(STORAGE_LYRIC_FONT_KEY), { persist: false });
+  applyLyricColor(safeGet(STORAGE_LYRIC_COLOR_KEY), { persist: false });
   updateOffsetUI();
   renderRecentSongs();
 

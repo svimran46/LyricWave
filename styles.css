@@ -212,6 +212,40 @@
    Theme Presets (Phase 1 Token System)
    ===================================================================== */
 
+/* 0. Indigo (Wrapped 2026 Global Theme): Matte Charcoal, Periwinkle, Acid Lime & Coral accents, Zero Glow */
+[data-theme="indigo"] {
+  --bg: #18181A;
+  --bg-elevated: #202026;
+  --surface: rgba(32, 32, 38, 0.9);
+  --border: rgba(155, 147, 230, 0.22);
+  --border-highlight: rgba(155, 147, 230, 0.45);
+  --text: #FFFFFF;
+  --text-muted: #8B86C8;
+  --accent: #9B93E6; /* Periwinkle */
+  --accent-contrast: #18181A;
+  --accent-lime: #C8E46B; /* Acid Lime — live/sync/listening indicators */
+  --accent-coral: #EE857D; /* Coral — warm highlights, section labels, favorites */
+  --lyric-active: #FFFFFF;
+  --lyric-dim: #8B86C8;
+  --wave-1: #9B93E6;
+  --wave-2: #C8E46B;
+  --radius: 16px;
+  --font-ui: 'Switzer', -apple-system, sans-serif;
+  --font-lyrics: 'Switzer', -apple-system, sans-serif;
+  --spotify-green-glow: transparent;
+  --reel-font: var(--font-lyrics);
+  --reel-box-border: 1px solid rgba(155, 147, 230, 0.28);
+  --reel-box-bg: rgba(24, 24, 26, 0.92);
+  --reel-box-radius: 14px;
+  --reel-box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --reel-text-color: #FFFFFF;
+  --reel-word-unrevealed: #8B86C8;
+  --reel-word-revealed: #FFFFFF;
+  --reel-word-glow: none;
+  --reel-bg-gradient: linear-gradient(180deg, rgba(43, 32, 88, 0.85) 0%, rgba(24, 24, 26, 0) 65%);
+  --stage-bg: linear-gradient(180deg, #2B2058 0%, #18181A 48%, #18181A 100%);
+}
+
 /* 1. Aurora Theme: Stratos / Vibe Palette (OLED Black, Vibe Purple, White with Switzer font) */
 [data-theme="aurora"] {
   --bg: #000000;
@@ -2680,9 +2714,11 @@ body::before {
   background: var(--accent);
   box-shadow: 0 0 8px var(--spotify-green-glow);
   border-radius: var(--radius-full);
-  width: 0%;
-  will-change: width;
-  transition: width 80ms linear;
+  width: 100%;
+  transform: scaleX(0);
+  transform-origin: left center;
+  will-change: transform;
+  transition: transform 80ms linear;
 }
 
 .progress-bar-fill.paused {
@@ -9774,143 +9810,6 @@ body.stage-open .toast-region {
   font-size: calc(1.45rem * var(--lyrics-font-scale));
 }
 
-/* ============================================================
-
-   Lyrics card maker (card.js): preview + line picker + style / size
-   =================================================================== */
-.modal-dialog.lyric-card-dialog {
-  max-width: 920px;
-  max-height: min(92vh, 900px);
-  max-height: min(92dvh, 900px);
-}
-
-.lyric-card-body {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--space-4);
-  min-height: 0;
-}
-
-.lyric-card-preview {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 0;
-}
-
-/* the canvas is drawn at full export size (1080px wide) and scaled down here */
-.lyric-card-canvas {
-  display: block;
-  width: auto;
-  height: auto;
-  max-width: 100%;
-  max-height: 40vh;
-  max-height: 40dvh;
-  aspect-ratio: 1 / 1;
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-3);
-  background: #000;
-}
-
-.lyric-card-canvas[data-format="story"] {
-  aspect-ratio: 9 / 16;
-}
-
-.lyric-card-controls {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  min-width: 0;
-}
-
-.lyric-card-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.lyric-card-label {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--fs-sm);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.lyric-card-hint,
-.lyric-card-note {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--fs-xs);
-  line-height: 1.4;
-}
-
-.lyric-card-lines {
-  position: relative; /* offsetParent for scrolling the starting line into view */
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  max-height: 220px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: var(--space-1);
-  background: var(--fill-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-}
-
-.lyric-card-line {
-  min-height: 44px;
-  padding: var(--space-2) var(--space-3);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  color: var(--text-muted);
-  font-family: inherit;
-  font-size: var(--fs-base);
-  line-height: 1.35;
-  text-align: left;
-  cursor: pointer;
-  transition: color var(--dur-fast) linear, background-color var(--dur-fast) linear, border-color var(--dur-fast) linear;
-}
-
-@media (hover: hover) {
-  .lyric-card-line:hover {
-    color: var(--text);
-    background: var(--fill-2, var(--fill-1));
-  }
-}
-
-/* selected lines: tint + border + weight, so the state never relies on colour alone */
-.lyric-card-line[aria-pressed="true"] {
-  color: var(--text);
-  font-weight: 700;
-  background: var(--accent-soft);
-  border-color: var(--accent);
-}
-
-.lyric-card-line:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-@media (min-width: 860px) {
-  .lyric-card-body {
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-    align-items: start;
-  }
-
-  .lyric-card-canvas {
-    max-height: min(68vh, 640px);
-    max-height: min(68dvh, 640px);
-  }
-
-  .lyric-card-lines {
-    max-height: 260px;
-  }
-}
-=======
 /* =====================================================================
    Hamburger sidebar: settings + navigation slide in from the left on every
    screen size (replaces the full-screen sheet on phones and the right-hand
@@ -10180,4 +10079,1494 @@ body.stage-open .toast-region {
 .reel-fs-preset:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* ===================================================================
+   Lyrics card maker (card.js): preview + line picker + style / size
+   =================================================================== */
+.modal-dialog.lyric-card-dialog {
+  max-width: 920px;
+  max-height: min(92vh, 900px);
+  max-height: min(92dvh, 900px);
+}
+
+.lyric-card-body {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+  min-height: 0;
+}
+
+.lyric-card-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+/* the canvas is drawn at full export size (1080px wide) and scaled down here */
+.lyric-card-canvas {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 40vh;
+  max-height: 40dvh;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-3);
+  background: #000;
+}
+
+.lyric-card-canvas[data-format="story"] {
+  aspect-ratio: 9 / 16;
+}
+
+.lyric-card-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.lyric-card-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.lyric-card-label {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.lyric-card-hint,
+.lyric-card-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+}
+
+.lyric-card-lines {
+  position: relative; /* offsetParent for scrolling the starting line into view */
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-1);
+  background: var(--fill-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.lyric-card-line {
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: var(--fs-base);
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--dur-fast) linear, background-color var(--dur-fast) linear, border-color var(--dur-fast) linear;
+}
+
+@media (hover: hover) {
+  .lyric-card-line:hover {
+    color: var(--text);
+    background: var(--fill-2, var(--fill-1));
+  }
+}
+
+/* selected lines: tint + border + weight, so the state never relies on colour alone */
+.lyric-card-line[aria-pressed="true"] {
+  color: var(--text);
+  font-weight: 700;
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.lyric-card-line:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@media (min-width: 860px) {
+  .lyric-card-body {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .lyric-card-canvas {
+    max-height: min(68vh, 640px);
+    max-height: min(68dvh, 640px);
+  }
+
+  .lyric-card-lines {
+    max-height: 260px;
+  }
+}
+
+/* =====================================================================
+   Library (Discover > Library): open track collector
+   ===================================================================== */
+.library-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.library-mode-bar {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.library-filter {
+  flex: 1 1 200px;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 0 var(--space-4);
+  background: var(--fill-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  font-size: var(--fs-base);
+}
+
+.library-filter:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* Discover now has three views (Top This Week | News | Library): size buttons to their labels */
+.discover-bar > .segmented {
+  max-width: 400px;
+  grid-auto-columns: auto;
+}
+
+.discover-bar > .segmented .segmented-btn {
+  padding: 0 var(--space-2);
+}
+
+@media (max-width: 480px) {
+  .discover-bar > .segmented .segmented-btn {
+    font-size: var(--fs-sm);
+  }
+}
+
+.library-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.chart-song-card.library-song-card {
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+}
+
+.library-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.library-badge .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.library-badge--open {
+  color: var(--success-text);
+  background: var(--success-bg);
+  border-color: var(--success-border);
+}
+
+.library-badge--pending {
+  border-style: dashed;
+}
+
+.library-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.library-artist-card {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0.65rem;
+  width: 100%;
+  min-height: 66px;
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.library-artist-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .library-artist-card:hover {
+    background: var(--bg-elevated);
+    border-color: var(--border-highlight);
+  }
+}
+
+.library-artist-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.library-artist-meta > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-initial {
+  font-size: var(--fs-lg);
+  font-weight: 800;
+}
+
+.library-chevron {
+  color: var(--text-muted);
+}
+
+.library-artist-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.library-back {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.library-back .icon {
+  transform: rotate(180deg);
+}
+
+.library-artist-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.library-artist-head .media-thumb {
+  flex: 0 0 88px;
+  width: 88px;
+  height: 88px;
+}
+
+.library-artist-head-text {
+  min-width: 0;
+}
+
+.library-artist-name {
+  margin: 0;
+  font-size: var(--fs-xl);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.library-artist-dis,
+.library-artist-facts,
+.library-artist-loading {
+  margin: var(--space-1) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.library-artist-desc {
+  margin: 0;
+  font-size: var(--fs-base);
+}
+
+.library-genres {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.library-genre {
+  cursor: default;
+}
+
+.library-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.library-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.library-section-title {
+  margin: var(--space-2) 0 0;
+  font-size: var(--fs-md);
+}
+
+.library-credits {
+  margin: var(--space-3) 0 var(--space-4);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.library-credits a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+/* ==========================================================================
+   Free music (Openverse) in Discover > Library, and the open-license credit
+   ========================================================================== */
+
+/* Badge for a song's own Creative Commons / public domain license (text + check, not colour alone) */
+.library-badge--free {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  text-decoration: none;
+}
+
+a.library-badge--free:hover,
+a.library-badge--free:focus-visible {
+  text-decoration: underline;
+}
+
+.library-commercial-toggle[aria-pressed="true"]::before {
+  content: "✓ ";
+}
+
+.free-intro .free-suggestions {
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: var(--space-3);
+}
+
+.free-count {
+  display: block;
+  margin: 0 0 var(--space-2);
+  white-space: normal;
+}
+
+.free-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.free-save[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.free-source-link {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+}
+
+.free-source-link .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.free-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.free-footer:empty {
+  display: none;
+}
+
+/* Now playing: license credit under title / artist (only for openly licensed songs) */
+.stage-license {
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--fs-xs);
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+
+.stage-license.hidden {
+  display: none;
+}
+
+.stage-license a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+@media (max-width: 420px) {
+  .free-actions .btn-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+/* ==========================================================================
+   Your lyrics: lyrics source / rights line and the editor dialog
+   ========================================================================== */
+
+.lyrics-credit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) 0 0;
+  padding: 0 var(--space-1);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.lyrics-credit.hidden {
+  display: none;
+}
+
+.lyrics-credit-edit {
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.lyrics-credit-edit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.user-lyrics-dialog {
+  width: min(640px, calc(100vw - 2 * var(--space-4)));
+}
+
+.user-lyrics-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.user-lyrics-text {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 180px;
+  max-height: 40vh;
+  padding: var(--space-3);
+  resize: vertical;
+  background: var(--fill-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.user-lyrics-text:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.user-lyrics-credit {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.user-lyrics-optional {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.user-lyrics-error {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--danger-text, #c62828);
+}
+
+.user-lyrics-error.hidden {
+  display: none;
+}
+
+.user-lyrics-dialog .modal-footer {
+  flex-wrap: wrap;
+}
+
+/* ==========================================================================
+   Artist photos from Wikimedia Commons (credit line under the artist header)
+   ========================================================================== */
+
+.library-photo-credit {
+  margin: calc(var(--space-1) * -1) 0 var(--space-2);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.library-photo-credit a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ==========================================================================
+   Similar artists (ListenBrainz) and "Free … music to play" on artist pages
+   ========================================================================== */
+
+.library-similar {
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.library-similar-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-similar-chip[data-in-library="true"] {
+  border-color: var(--accent);
+}
+
+.library-similar-chip .icon {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+}
+
+.library-similar-credit {
+  display: block;
+  margin: var(--space-2) 0 var(--space-3);
+  white-space: normal;
+}
+
+.library-similar-credit a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.library-free-like {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  max-width: 100%;
+}
+
+.library-free-like span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   Free music queue: "Play all" buttons
+   ========================================================================== */
+
+.free-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+}
+
+.free-head .free-count {
+  flex: 1 1 180px;
+  margin: 0;
+}
+
+.library-play-all {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+}
+
+.free-head .library-play-all {
+  margin: 0;
+}
+
+/* ==========================================================================
+   Playlists (Library > Playlists) and the Add to playlist dialog
+   ========================================================================== */
+
+.playlist-new {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+
+.playlist-new .search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.playlist-card {
+  cursor: pointer;
+}
+
+.playlist-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.playlist-thumb .icon {
+  width: 24px;
+  height: 24px;
+}
+
+.playlist-head {
+  margin: var(--space-2) 0;
+}
+
+.playlist-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+
+.playlist-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.playlist-rename-form {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+
+.playlist-rename-form.hidden {
+  display: none;
+}
+
+.playlist-rename-form .search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.playlist-tracks {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.playlist-track-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.playlist-track-actions .btn-chart-play[disabled] {
+  opacity: 0.35;
+}
+
+.playlist-credits {
+  margin: var(--space-3) 0;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.playlist-credits summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.playlist-credits ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.playlist-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-3);
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.playlist-pick[disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+@media (max-width: 420px) {
+  .playlist-track-actions .btn-chart-play {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+/* =====================================================================
+   Kinetic lyric style ("Katana" motion type), kinetic.js sets data-k on each word.
+   Heavy uppercase words slam in as they are sung; the key word takes the theme accent,
+   an emphatic word sits in an accent box, an opening filler floats above in italic script.
+   Dark stage with an accent glow that breathes with the beat, a faint grid and drifting dots.
+   ===================================================================== */
+.reel-container[data-anim="kinetic"] {
+  --kin-accent: var(--accent, #ff2e4d);
+  --kin-ink: #ffffff;
+}
+
+.reel-container[data-anim="kinetic"] .reel-stage {
+  background:
+    radial-gradient(60% 45% at 50% 50%, color-mix(in srgb, var(--kin-accent) calc(16% + 24% * var(--beat, 0)), transparent), transparent 72%),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 44px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 44px),
+    #07070a;
+}
+
+.reel-container[data-anim="kinetic"] .reel-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.55;
+  background-image:
+    radial-gradient(circle, color-mix(in srgb, var(--kin-accent) 85%, transparent) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle, color-mix(in srgb, var(--kin-accent) 55%, transparent) 0 1px, transparent 2px);
+  background-size: 180px 160px, 260px 230px;
+  background-position: 0 0, 60px 90px;
+  animation: kin-drift 24s linear infinite;
+}
+
+@keyframes kin-drift {
+  to { background-position: 180px -160px, -260px 230px; }
+}
+
+.reel-container[data-anim="kinetic"] .reel-line-box {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.reel-container[data-anim="kinetic"] .reel-line-box::before {
+  display: none;
+}
+
+/* line change: a quick burst of accent scan lines */
+.reel-container[data-anim="kinetic"] .reel-line-box.line-pulse {
+  animation: kin-streak 260ms ease-out;
+}
+
+@keyframes kin-streak {
+  from {
+    background: repeating-linear-gradient(0deg, transparent 0 9px, color-mix(in srgb, var(--kin-accent) 40%, transparent) 9px 11px);
+  }
+  to { background: transparent; }
+}
+
+.reel-container[data-anim="kinetic"] .reel-line-text {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0.06em 0.26em;
+  font-family: "Anton", Impact, "Arial Black", "Helvetica Neue", system-ui, sans-serif;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  line-height: 1.04;
+  font-size: calc(clamp(2rem, 4.2vw, 3.8rem) * var(--lyrics-font-scale, 1));
+}
+
+.reel-container[data-anim="kinetic"] .reel-word {
+  margin: 0;
+  color: var(--kin-ink);
+  opacity: 0;
+  transform: translateY(0.25em) scale(1.5);
+  filter: blur(6px);
+  transition: none;
+  text-shadow: 0 0.06em 0 rgba(0, 0, 0, 0.55);
+}
+
+.reel-container[data-anim="kinetic"] .reel-word.current,
+.reel-container[data-anim="kinetic"] .reel-word.revealed {
+  opacity: 1;
+  transform: none;
+  filter: none;
+  animation: kin-slam 320ms cubic-bezier(0.18, 1.35, 0.32, 1) both;
+}
+
+/* the word being sung pumps with the beat (independent of the slam transform) */
+.reel-container[data-anim="kinetic"] .reel-word.current {
+  scale: calc(1 + 0.06 * var(--beat, 0));
+}
+
+@keyframes kin-slam {
+  0% { opacity: 0; transform: translateY(0.25em) scale(1.5); filter: blur(6px); }
+  60% { opacity: 1; transform: translateY(0) scale(0.94); filter: blur(0); }
+  100% { opacity: 1; transform: none; filter: none; }
+}
+
+.reel-container[data-anim="kinetic"] .reel-word[data-k="accent"] {
+  color: var(--kin-accent);
+  text-shadow: 0 0 calc(0.12em + 0.45em * var(--beat, 0)) color-mix(in srgb, var(--kin-accent) 70%, transparent);
+}
+
+.reel-container[data-anim="kinetic"] .reel-word[data-k="hero"] {
+  font-size: 1.6em;
+  color: var(--kin-ink);
+  text-shadow:
+    0.04em 0.04em 0 color-mix(in srgb, var(--kin-accent) 85%, #000),
+    0.08em 0.08em 0 color-mix(in srgb, var(--kin-accent) 55%, #000),
+    0 0 calc(0.2em + 0.5em * var(--beat, 0)) color-mix(in srgb, var(--kin-accent) 60%, transparent);
+}
+
+.reel-container[data-anim="kinetic"] .reel-word[data-k="box"] {
+  padding: 0 0.16em;
+  background: var(--kin-accent);
+  color: var(--accent-contrast, #ffffff);
+  text-shadow: none;
+}
+
+.reel-container[data-anim="kinetic"] .reel-word[data-k="box"].current,
+.reel-container[data-anim="kinetic"] .reel-word[data-k="box"].revealed {
+  animation: kin-box 360ms cubic-bezier(0.2, 1, 0.3, 1) both;
+}
+
+@keyframes kin-box {
+  0% { opacity: 1; clip-path: inset(0 100% 0 0); transform: scale(1.12); filter: none; }
+  100% { opacity: 1; clip-path: inset(0 0 0 0); transform: none; filter: none; }
+}
+
+.reel-container[data-anim="kinetic"] .reel-word[data-k="lead"] {
+  flex-basis: 100%;
+  font-family: "Playfair Display", Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-weight: 500;
+  text-transform: lowercase;
+  font-size: 0.5em;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.88);
+  margin-bottom: -0.1em;
+}
+
+.reel-container[data-anim="kinetic"] .reel-ambient-line {
+  font-family: "Anton", Impact, "Arial Black", system-ui, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reel-container[data-anim="kinetic"] .reel-stage::after { animation: none; }
+  .reel-container[data-anim="kinetic"] .reel-line-box.line-pulse { animation: none; }
+  .reel-container[data-anim="kinetic"] .reel-word {
+    transform: none;
+    filter: none;
+    opacity: 0.25;
+  }
+  .reel-container[data-anim="kinetic"] .reel-word.current,
+  .reel-container[data-anim="kinetic"] .reel-word.revealed,
+  .reel-container[data-anim="kinetic"] .reel-word[data-k="box"].current,
+  .reel-container[data-anim="kinetic"] .reel-word[data-k="box"].revealed {
+    animation: none;
+    opacity: 1;
+    scale: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------------------------
+   More lyric animation styles: typewriter, blur (focus pull), wave, neon, flip.
+   All five play word by word and move only transform / opacity / filter / clip-path.
+   --------------------------------------------------------------------------------------------- */
+
+/* typewriter: each word is typed out left to right over the time it is sung, with a caret */
+.reel-container[data-anim="typewriter"] .reel-word {
+  opacity: 0;
+  transition: none;
+  transform: none;
+  text-shadow: none;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  color: var(--reel-word-revealed);
+}
+
+.reel-container[data-anim="typewriter"] .reel-word.revealed {
+  opacity: 1;
+}
+
+.reel-container[data-anim="typewriter"] .reel-word.current {
+  opacity: 1;
+  clip-path: inset(0 calc(100% - var(--word-progress, 0) * 100%) 0 0);
+  box-shadow: 0.08em 0 0 -0.02em var(--accent);
+}
+
+/* blur: unsung words sit out of focus and dim; each one pulls sharp as it is sung */
+.reel-container[data-anim="blur"] .reel-word {
+  opacity: 0.28;
+  filter: blur(7px);
+  transform: scale(0.96);
+  transition: opacity 260ms ease-out, filter 260ms ease-out, transform 260ms ease-out;
+  text-shadow: none;
+}
+
+.reel-container[data-anim="blur"] .reel-word.current {
+  opacity: 1;
+  filter: blur(0);
+  transform: scale(1.06);
+  color: var(--reel-word-revealed);
+}
+
+.reel-container[data-anim="blur"] .reel-word.revealed {
+  opacity: 0.85;
+  filter: blur(0);
+  transform: none;
+}
+
+/* wave: sung words float up and down in a travelling wave; the word being sung lifts in the accent */
+.reel-container[data-anim="wave"] .reel-word {
+  opacity: 0.3;
+  transition: opacity 240ms ease-out, color 240ms ease-out;
+  text-shadow: none;
+}
+
+.reel-container[data-anim="wave"] .reel-word.current,
+.reel-container[data-anim="wave"] .reel-word.revealed {
+  opacity: 1;
+  color: var(--reel-word-revealed);
+  animation: lw-wave 2.2s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * -180ms);
+}
+
+.reel-container[data-anim="wave"] .reel-word.current {
+  color: var(--accent);
+}
+
+@keyframes lw-wave {
+  0%, 100% { transform: translateY(0.06em); }
+  50% { transform: translateY(-0.12em); }
+}
+
+/* neon: unsung words are dark tubes; each lights up with a flicker and glows with the beat */
+.reel-container[data-anim="neon"] .reel-word {
+  opacity: 0.32;
+  transition: opacity 180ms ease-out;
+  text-shadow: none;
+  transform: none;
+}
+
+.reel-container[data-anim="neon"] .reel-word.current,
+.reel-container[data-anim="neon"] .reel-word.revealed {
+  opacity: 1;
+  color: var(--reel-word-revealed);
+  text-shadow:
+    0 0 0.08em var(--reel-word-revealed),
+    0 0 calc(0.22em + 0.3em * var(--beat, 0)) var(--accent),
+    0 0 calc(0.5em + 0.5em * var(--beat, 0)) var(--accent);
+}
+
+.reel-container[data-anim="neon"] .reel-word.current {
+  animation: lw-neon-on 420ms steps(1, end) both;
+}
+
+@keyframes lw-neon-on {
+  0% { opacity: 0.32; }
+  15% { opacity: 1; }
+  30% { opacity: 0.4; }
+  50% { opacity: 1; }
+  65% { opacity: 0.6; }
+  100% { opacity: 1; }
+}
+
+/* flip: each word flips up into place in 3D as it is sung */
+.reel-container[data-anim="flip"] .reel-line-text {
+  perspective: 700px;
+}
+
+.reel-container[data-anim="flip"] .reel-word {
+  opacity: 0;
+  transform: rotateX(-90deg);
+  transform-origin: 50% 100%;
+  transition: none;
+  text-shadow: none;
+  color: var(--reel-word-revealed);
+}
+
+.reel-container[data-anim="flip"] .reel-word.current,
+.reel-container[data-anim="flip"] .reel-word.revealed {
+  opacity: 1;
+  transform: none;
+}
+
+.reel-container[data-anim="flip"] .reel-word.current {
+  animation: lw-flip-in 380ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  color: var(--accent);
+}
+
+@keyframes lw-flip-in {
+  0% { opacity: 0; transform: rotateX(-90deg); }
+  100% { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reel-container[data-anim="typewriter"] .reel-word.current { clip-path: none; }
+  .reel-container[data-anim="blur"] .reel-word { filter: none; transition: none; transform: none; }
+  .reel-container[data-anim="wave"] .reel-word.current,
+  .reel-container[data-anim="wave"] .reel-word.revealed,
+  .reel-container[data-anim="neon"] .reel-word.current,
+  .reel-container[data-anim="flip"] .reel-word.current { animation: none; }
+  .reel-container[data-anim="flip"] .reel-word { transform: none; }
+}
+
+/* Lyric text picker: font cards and colour swatches (shown in the stage sheet) */
+.lyric-font-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.lyric-font-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  min-height: 56px;
+  padding: var(--space-3);
+  background: var(--fill-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.lyric-font-name {
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.lyric-font-desc {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.lyric-font-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.lyric-color-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.lyric-color-btn {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 2px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--swatch, var(--fill-2));
+  color: #000;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lyric-color-btn.active {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+/* selected is also marked with a check, never by colour alone */
+.lyric-color-btn.active:not(:has(.lyric-color-auto))::after {
+  content: "✓";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: var(--fs-md);
+  font-weight: 800;
+  color: #000;
+}
+
+.lyric-color-auto {
+  color: var(--text);
+}
+
+/* Smooth line change: the new line eases up and in (styles with their own word entrances skip it) */
+.reel-container:not([data-anim="kinetic"]):not([data-anim="typewriter"]):not([data-anim="flip"]) .reel-line-text.line-enter {
+  animation: lw-line-in 380ms cubic-bezier(0.2, 0.8, 0.25, 1) both;
+}
+
+.reel-ambient-line.line-enter {
+  animation: lw-ambient-in 420ms ease-out both;
+}
+
+@keyframes lw-line-in {
+  from { opacity: 0; transform: translateY(0.45em); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes lw-ambient-in {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reel-line-text.line-enter,
+  .reel-ambient-line.line-enter { animation: none !important; }
+}
+
+/* =====================================================================
+   Wrapped 2026 Indigo Global Overrides (Matte Grain + Adaptable Accents)
+   ===================================================================== */
+[data-theme="indigo"] body::before {
+  height: 100vh;
+  height: 100dvh;
+  background: var(--stage-bg);
+}
+
+[data-theme="indigo"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9998;
+  opacity: 0.16;
+  mix-blend-mode: overlay;
+  background-repeat: repeat;
+  background-size: 160px 160px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Zero glow / blackhole removal */
+[data-theme="indigo"] .mic-orb {
+  background: #202026;
+  border: 1.5px solid rgba(155, 147, 230, 0.35);
+  box-shadow: none;
+}
+
+[data-theme="indigo"] .mic-orb.listening {
+  border-color: var(--accent-lime);
+  color: var(--accent-lime);
+  box-shadow: none;
+}
+
+[data-theme="indigo"] .mic-ring-pulse {
+  border-color: var(--accent-lime);
+}
+
+[data-theme="indigo"] .countdown-circle-progress {
+  stroke: var(--accent-lime);
+}
+
+/* Adaptable Acid Lime (#C8E46B) for live/sync/status indicators */
+[data-theme="indigo"] .live-badge,
+[data-theme="indigo"] .badge-live,
+[data-theme="indigo"] .sync-pill.active,
+[data-theme="indigo"] .source-tab.active .tab-dot {
+  background: var(--accent-lime);
+  color: #18181A;
+}
+
+[data-theme="indigo"] .source-tab.active {
+  color: #FFFFFF;
+  border-color: rgba(155, 147, 230, 0.55);
+}
+
+/* Adaptable Coral (#EE857D) for warm section headings & highlights */
+[data-theme="indigo"] .sheet-section-title,
+[data-theme="indigo"] .card-eyebrow {
+  color: var(--accent-coral);
+}
+
+/* Crisp Wrapped 2026 Swatch Preview */
+[data-theme-card="indigo"] .theme-swatch-preview {
+  background: linear-gradient(180deg, #2B2058 0%, #18181A 100%);
+  border-color: rgba(155, 147, 230, 0.45);
+}
+
+[data-theme-card="indigo"] .theme-preview-dot {
+  background: #C8E46B;
+  box-shadow: 6px 0 0 #EE857D;
+}
+
+[data-theme-card="indigo"] .theme-preview-lyric {
+  color: #9B93E6;
+}
+
+/* =====================================================================
+   Classic Compact Hamburger Drawer & Scrollbar (#settingsBackdrop)
+   ===================================================================== */
+#settingsBackdrop.settings-drawer #settingsDialog.modal-dialog {
+  width: min(300px, 84vw);
+  padding: 10px 10px 12px;
+}
+
+#settingsBackdrop.settings-drawer .modal-header {
+  padding: 4px 4px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+#settingsBackdrop.settings-drawer .modal-body {
+  padding: 4px 4px 8px 2px;
+  gap: 10px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(155, 147, 230, 0.45) transparent;
+}
+
+#settingsBackdrop.settings-drawer .modal-body::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+#settingsBackdrop.settings-drawer .modal-body::-webkit-scrollbar-thumb {
+  background: rgba(155, 147, 230, 0.45);
+  border-radius: 999px;
+}
+
+#settingsBackdrop.settings-drawer .drawer-nav-group {
+  padding: 2px 0 8px;
+  gap: 1px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(155, 147, 230, 0.14);
+  border-radius: 0;
+}
+
+#settingsBackdrop.settings-drawer .drawer-nav-item {
+  min-height: 36px;
+  padding: 0 8px;
+  gap: 10px;
+  font-size: var(--fs-xs);
+  border-radius: 4px;
+}
+
+#settingsBackdrop.settings-drawer .drawer-nav-item.active {
+  border-left: 2.5px solid var(--accent);
+  border-radius: 0 4px 4px 0;
+}
+
+#settingsBackdrop.settings-drawer .settings-group,
+#settingsBackdrop.settings-drawer .settings-card,
+#settingsBackdrop.settings-drawer .set-group {
+  padding: 0 0 8px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(155, 147, 230, 0.14);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+#settingsBackdrop.settings-drawer .settings-group-title,
+#settingsBackdrop.settings-drawer .set-section-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: var(--accent);
+  margin: 8px 0 6px 2px;
+}
+
+#settingsBackdrop.settings-drawer .set-row,
+#settingsBackdrop.settings-drawer .settings-card-item-row {
+  min-height: 34px;
+  padding: 5px 4px;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+}
+
+#settingsBackdrop.settings-drawer .set-row + .set-row {
+  border-top: 1px solid rgba(155, 147, 230, 0.09);
+}
+
+#settingsBackdrop.settings-drawer .set-row-text {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+#settingsBackdrop.settings-drawer .set-row-label,
+#settingsBackdrop.settings-drawer .settings-label {
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#settingsBackdrop.settings-drawer .set-select {
+  min-height: 30px;
+  height: 30px;
+  max-width: 118px;
+  padding: 0 22px 0 8px;
+  font-size: 11px;
+  border-radius: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#settingsBackdrop.settings-drawer .switch {
+  transform: scale(0.82);
+  transform-origin: right center;
+}
+
+/* Remove colour dot from every theme selector; keep clean Aa + swatch color + name */
+.theme-swatch-card .theme-preview-dot,
+.theme-swatch-card[data-theme-card] .theme-swatch-preview::before {
+  display: none !important;
+}
+
+/* Remove instructional / helper clutter for a clean interface */
+#settingsBackdrop.settings-drawer .set-row-sub:not(#appVersionText):not(#updInstalled):not(#updLatest),
+#settingsBackdrop.settings-drawer .settings-helper-text,
+#settingsBackdrop.settings-drawer .theme-swatch-desc,
+[data-theme="indigo"] .first-run-hint,
+[data-theme="indigo"] .mic-privacy-footnote {
+  display: none;
+}
+
+/* Vertical 1-column scroll-down-up theme list inside the classic drawer (no outer box) */
+#settingsBackdrop.settings-drawer .theme-swatch-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px;
+  max-height: 150px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2px 4px 2px 0;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(155, 147, 230, 0.4) transparent;
+}
+
+#settingsBackdrop.settings-drawer .theme-swatch-grid::-webkit-scrollbar {
+  width: 4px;
+}
+
+#settingsBackdrop.settings-drawer .theme-swatch-grid::-webkit-scrollbar-thumb {
+  background: rgba(155, 147, 230, 0.4);
+  border-radius: 999px;
+}
+
+#settingsBackdrop.settings-drawer .theme-swatch-card,
+#settingsBackdrop.settings-drawer .theme-swatch-card[data-theme-card="adaptive"] {
+  flex: none;
+  grid-column: auto;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  min-height: 32px;
+  padding: 4px 6px;
+  gap: 10px;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+}
+
+#settingsBackdrop.settings-drawer .theme-swatch-card.active {
+  background: rgba(155, 147, 230, 0.14);
+}
+
+#settingsBackdrop.settings-drawer .theme-swatch-preview,
+#settingsBackdrop.settings-drawer .theme-swatch-card[data-theme-card="adaptive"] .theme-swatch-preview {
+  flex: none;
+  width: 42px;
+  height: 24px;
+}
+
+#settingsBackdrop.settings-drawer .theme-swatch-meta,
+#settingsBackdrop.settings-drawer .theme-swatch-card[data-theme-card="adaptive"] .theme-swatch-meta {
+  align-items: flex-start;
+  flex: 1 1 auto;
+}
+
+#settingsBackdrop.settings-drawer .theme-swatch-name,
+#settingsBackdrop.settings-drawer .theme-swatch-card[data-theme-card="adaptive"] .theme-swatch-name {
+  font-size: 12px;
+}
+
+#settingsBackdrop.settings-drawer .modal-footer {
+  padding: 8px 2px 0;
+  border-top: 1px solid var(--border);
+}
+
+#settingsBackdrop.settings-drawer .modal-footer .btn {
+  min-height: 36px;
+  font-size: var(--fs-xs);
 }
