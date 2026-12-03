@@ -212,6 +212,40 @@
    Theme Presets (Phase 1 Token System)
    ===================================================================== */
 
+/* 0. Indigo (Wrapped 2026 Global Theme): Matte Charcoal, Periwinkle, Acid Lime & Coral accents, Zero Glow */
+[data-theme="indigo"] {
+  --bg: #18181A;
+  --bg-elevated: #202026;
+  --surface: rgba(32, 32, 38, 0.9);
+  --border: rgba(155, 147, 230, 0.22);
+  --border-highlight: rgba(155, 147, 230, 0.45);
+  --text: #FFFFFF;
+  --text-muted: #8B86C8;
+  --accent: #9B93E6; /* Periwinkle */
+  --accent-contrast: #18181A;
+  --accent-lime: #C8E46B; /* Acid Lime — live/sync/listening indicators */
+  --accent-coral: #EE857D; /* Coral — warm highlights, section labels, favorites */
+  --lyric-active: #FFFFFF;
+  --lyric-dim: #8B86C8;
+  --wave-1: #9B93E6;
+  --wave-2: #C8E46B;
+  --radius: 16px;
+  --font-ui: 'Switzer', -apple-system, sans-serif;
+  --font-lyrics: 'Switzer', -apple-system, sans-serif;
+  --spotify-green-glow: transparent;
+  --reel-font: var(--font-lyrics);
+  --reel-box-border: 1px solid rgba(155, 147, 230, 0.28);
+  --reel-box-bg: rgba(24, 24, 26, 0.92);
+  --reel-box-radius: 14px;
+  --reel-box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --reel-text-color: #FFFFFF;
+  --reel-word-unrevealed: #8B86C8;
+  --reel-word-revealed: #FFFFFF;
+  --reel-word-glow: none;
+  --reel-bg-gradient: linear-gradient(180deg, rgba(43, 32, 88, 0.85) 0%, rgba(24, 24, 26, 0) 65%);
+  --stage-bg: linear-gradient(180deg, #2B2058 0%, #18181A 48%, #18181A 100%);
+}
+
 /* 1. Aurora Theme: Stratos / Vibe Palette (OLED Black, Vibe Purple, White with Switzer font) */
 [data-theme="aurora"] {
   --bg: #000000;
@@ -11254,4 +11288,285 @@ a.library-badge--free:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .reel-line-text.line-enter,
   .reel-ambient-line.line-enter { animation: none !important; }
+}
+
+/* =====================================================================
+   Wrapped 2026 Indigo Global Overrides (Matte Grain + Adaptable Accents)
+   ===================================================================== */
+[data-theme="indigo"] body::before {
+  height: 100vh;
+  height: 100dvh;
+  background: var(--stage-bg);
+}
+
+[data-theme="indigo"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9998;
+  opacity: 0.16;
+  mix-blend-mode: overlay;
+  background-repeat: repeat;
+  background-size: 160px 160px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Zero glow / blackhole removal */
+[data-theme="indigo"] .mic-orb {
+  background: #202026;
+  border: 1.5px solid rgba(155, 147, 230, 0.35);
+  box-shadow: none;
+}
+
+[data-theme="indigo"] .mic-orb.listening {
+  border-color: var(--accent-lime);
+  color: var(--accent-lime);
+  box-shadow: none;
+}
+
+[data-theme="indigo"] .mic-ring-pulse {
+  border-color: var(--accent-lime);
+}
+
+[data-theme="indigo"] .countdown-circle-progress {
+  stroke: var(--accent-lime);
+}
+
+/* Adaptable Acid Lime (#C8E46B) for live/sync/status indicators */
+[data-theme="indigo"] .live-badge,
+[data-theme="indigo"] .badge-live,
+[data-theme="indigo"] .sync-pill.active,
+[data-theme="indigo"] .source-tab.active .tab-dot {
+  background: var(--accent-lime);
+  color: #18181A;
+}
+
+[data-theme="indigo"] .source-tab.active {
+  color: #FFFFFF;
+  border-color: rgba(155, 147, 230, 0.55);
+}
+
+/* Adaptable Coral (#EE857D) for warm section headings & highlights */
+[data-theme="indigo"] .sheet-section-title,
+[data-theme="indigo"] .card-eyebrow {
+  color: var(--accent-coral);
+}
+
+/* Crisp Wrapped 2026 Swatch Preview */
+[data-theme-card="indigo"] .theme-swatch-preview {
+  background: linear-gradient(180deg, #2B2058 0%, #18181A 100%);
+  border-color: rgba(155, 147, 230, 0.45);
+}
+
+[data-theme-card="indigo"] .theme-preview-dot {
+  background: #C8E46B;
+  box-shadow: 6px 0 0 #EE857D;
+}
+
+[data-theme-card="indigo"] .theme-preview-lyric {
+  color: #9B93E6;
+}
+
+/* =====================================================================
+   Classic Compact Hamburger Drawer & Scrollbar (#settingsBackdrop)
+   ===================================================================== */
+#settingsBackdrop.settings-drawer #settingsDialog.modal-dialog {
+  width: min(300px, 84vw);
+  padding: 10px 10px 12px;
+}
+
+#settingsBackdrop.settings-drawer .modal-header {
+  padding: 4px 4px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+#settingsBackdrop.settings-drawer .modal-body {
+  padding: 4px 4px 8px 2px;
+  gap: 10px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(155, 147, 230, 0.45) transparent;
+}
+
+#settingsBackdrop.settings-drawer .modal-body::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+#settingsBackdrop.settings-drawer .modal-body::-webkit-scrollbar-thumb {
+  background: rgba(155, 147, 230, 0.45);
+  border-radius: 999px;
+}
+
+#settingsBackdrop.settings-drawer .drawer-nav-group {
+  padding: 2px 0 8px;
+  gap: 1px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(155, 147, 230, 0.14);
+  border-radius: 0;
+}
+
+#settingsBackdrop.settings-drawer .drawer-nav-item {
+  min-height: 36px;
+  padding: 0 8px;
+  gap: 10px;
+  font-size: var(--fs-xs);
+  border-radius: 4px;
+}
+
+#settingsBackdrop.settings-drawer .drawer-nav-item.active {
+  border-left: 2.5px solid var(--accent);
+  border-radius: 0 4px 4px 0;
+}
+
+#settingsBackdrop.settings-drawer .settings-group,
+#settingsBackdrop.settings-drawer .settings-card,
+#settingsBackdrop.settings-drawer .set-group {
+  padding: 0 0 8px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(155, 147, 230, 0.14);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+#settingsBackdrop.settings-drawer .settings-group-title,
+#settingsBackdrop.settings-drawer .set-section-title {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: var(--accent);
+  margin: 8px 0 6px 2px;
+}
+
+#settingsBackdrop.settings-drawer .set-row,
+#settingsBackdrop.settings-drawer .settings-card-item-row {
+  min-height: 34px;
+  padding: 5px 4px;
+  gap: 8px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+}
+
+#settingsBackdrop.settings-drawer .set-row + .set-row {
+  border-top: 1px solid rgba(155, 147, 230, 0.09);
+}
+
+#settingsBackdrop.settings-drawer .set-row-text {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+#settingsBackdrop.settings-drawer .set-row-label,
+#settingsBackdrop.settings-drawer .settings-label {
+  font-size: 12px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#settingsBackdrop.settings-drawer .set-select {
+  min-height: 30px;
+  height: 30px;
+  max-width: 118px;
+  padding: 0 22px 0 8px;
+  font-size: 11px;
+  border-radius: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#settingsBackdrop.settings-drawer .switch {
+  transform: scale(0.82);
+  transform-origin: right center;
+}
+
+/* Remove colour dot from every theme selector; keep clean Aa + swatch color + name */
+.theme-swatch-card .theme-preview-dot,
+.theme-swatch-card[data-theme-card] .theme-swatch-preview::before {
+  display: none !important;
+}
+
+/* Remove instructional / helper clutter for a clean interface */
+#settingsBackdrop.settings-drawer .set-row-sub:not(#appVersionText):not(#updInstalled):not(#updLatest),
+#settingsBackdrop.settings-drawer .settings-helper-text,
+#settingsBackdrop.settings-drawer .theme-swatch-desc,
+[data-theme="indigo"] .first-run-hint,
+[data-theme="indigo"] .mic-privacy-footnote {
+  display: none;
+}
+
+/* Vertical 1-column scroll-down-up theme list inside the classic drawer (no outer box) */
+#settingsBackdrop.settings-drawer .theme-swatch-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px;
+  max-height: 150px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2px 4px 2px 0;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(155, 147, 230, 0.4) transparent;
+}
+
+#settingsBackdrop.settings-drawer .theme-swatch-grid::-webkit-scrollbar {
+  width: 4px;
+}
+
+#settingsBackdrop.settings-drawer .theme-swatch-grid::-webkit-scrollbar-thumb {
+  background: rgba(155, 147, 230, 0.4);
+  border-radius: 999px;
+}
+
+#settingsBackdrop.settings-drawer .theme-swatch-card,
+#settingsBackdrop.settings-drawer .theme-swatch-card[data-theme-card="adaptive"] {
+  flex: none;
+  grid-column: auto;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  min-height: 32px;
+  padding: 4px 6px;
+  gap: 10px;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+}
+
+#settingsBackdrop.settings-drawer .theme-swatch-card.active {
+  background: rgba(155, 147, 230, 0.14);
+}
+
+#settingsBackdrop.settings-drawer .theme-swatch-preview,
+#settingsBackdrop.settings-drawer .theme-swatch-card[data-theme-card="adaptive"] .theme-swatch-preview {
+  flex: none;
+  width: 42px;
+  height: 24px;
+}
+
+#settingsBackdrop.settings-drawer .theme-swatch-meta,
+#settingsBackdrop.settings-drawer .theme-swatch-card[data-theme-card="adaptive"] .theme-swatch-meta {
+  align-items: flex-start;
+  flex: 1 1 auto;
+}
+
+#settingsBackdrop.settings-drawer .theme-swatch-name,
+#settingsBackdrop.settings-drawer .theme-swatch-card[data-theme-card="adaptive"] .theme-swatch-name {
+  font-size: 12px;
+}
+
+#settingsBackdrop.settings-drawer .modal-footer {
+  padding: 8px 2px 0;
+  border-top: 1px solid var(--border);
+}
+
+#settingsBackdrop.settings-drawer .modal-footer .btn {
+  min-height: 36px;
+  font-size: var(--fs-xs);
 }

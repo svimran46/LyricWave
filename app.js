@@ -299,17 +299,14 @@ const STORAGE_HAPTICS_KEY = 'lyricwave_haptics';
 const MAX_RECENT_SONGS = 10;
 
 /** Every theme the UI offers (order = swatch order). Light themes tell the system bars to use dark icons. */
-const THEME_IDS = ['adaptive', 'aurora', 'vinyl', 'paper', 'neon', 'pixel', 'minimal', 'sunset', 'ocean', 'sakura', 'mono', 'synthwave', 'forest'];
+const THEME_IDS = ['indigo', 'adaptive', 'aurora', 'vinyl', 'paper', 'neon', 'pixel', 'minimal', 'sunset', 'ocean', 'sakura', 'mono', 'synthwave', 'forest'];
 const ANIM_STYLES = ['pulse', 'reveal', 'karaoke', 'kinetic', 'typewriter', 'blur', 'wave', 'neon', 'flip', 'minimal'];
 /** Styles that follow the beat (CSS --beat / --vocal / --energy); the rest ignore the audio analysis. */
 const REACTIVE_STYLES = new Set(['pulse', 'karaoke', 'kinetic', 'neon']);
 const DEFAULT_ANIM_STYLE = 'pulse';
 
 function getDefaultTheme() {
-  if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
-    return 'paper';
-  }
-  return 'aurora';
+  return 'indigo';
 }
 
 function safeGet(key) {

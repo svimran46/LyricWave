@@ -192,14 +192,17 @@ export class BeatVisuals {
     ctx.clearRect(0, 0, w, h);
     ctx.globalCompositeOperation = 'lighter';
 
-    // 1. Centre bloom
-    const radius = Math.max(1, short * p.bloomRadius * 1.6);
-    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
-    g.addColorStop(0, `hsla(${hue}, 100%, 60%, ${p.bloomAlpha})`);
-    g.addColorStop(0.45, `hsla(${(hue + 60) % 360}, 100%, 50%, ${p.bloomAlpha * 0.45})`);
-    g.addColorStop(1, `hsla(${(hue + 120) % 360}, 100%, 45%, 0)`);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
+    // 1. Centre bloom (disabled in matte Wrapped Indigo theme to avoid radial glow/blackhole)
+    const isMatteTheme = typeof document !== 'undefined' && document.documentElement?.getAttribute('data-theme') === 'indigo';
+    if (!isMatteTheme) {
+      const radius = Math.max(1, short * p.bloomRadius * 1.6);
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+      g.addColorStop(0, `hsla(${hue}, 100%, 60%, ${p.bloomAlpha})`);
+      g.addColorStop(0.45, `hsla(${(hue + 60) % 360}, 100%, 50%, ${p.bloomAlpha * 0.45})`);
+      g.addColorStop(1, `hsla(${(hue + 120) % 360}, 100%, 45%, 0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    }
 
     if (!reduced) {
       // 2. Beat rings rippling outward

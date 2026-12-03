@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="aurora">
+<html lang="en" data-theme="indigo">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -7,7 +7,7 @@
   <meta name="description" content="Experience synchronized, animated lyrics for whatever music is playing, on any platform, with an OLED reel visualizer.">
   
   <!-- PWA & Mobile Meta Tags -->
-  <meta name="theme-color" content="#0a0c10">
+  <meta name="theme-color" content="#18181A">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="manifest.webmanifest">
@@ -20,7 +20,7 @@
   <link href="https://api.fontshare.com/v2/css?f[]=switzer@300,400,500,600,700,800,900&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Press+Start+2P&family=Silkscreen:wght@400;700&family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Fraunces:opsz,wght@9..144,500;9..144,700&display=swap" rel="stylesheet">
   <!-- Apply the saved theme before first paint (avoids a flash of the wrong theme) -->
-  <script>try{var t=localStorage.getItem("lyricwave_theme");if(!t)t=matchMedia("(prefers-color-scheme: light)").matches?"paper":"aurora";document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+  <script>try{var t=localStorage.getItem("lyricwave_theme");if(!t)t="indigo";document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -776,6 +776,14 @@
         <section class="sheet-section" aria-labelledby="sheetThemeTitle">
           <h3 id="sheetThemeTitle" class="sheet-section-title">Theme</h3>
           <div class="theme-grid" role="radiogroup" aria-labelledby="sheetThemeTitle">
+            <button type="button" role="radio" aria-checked="true" class="theme-swatch-card active" data-theme-card="indigo" aria-label="Indigo Wrapped">
+              <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
+              <span class="theme-swatch-meta">
+                <span class="theme-swatch-name">Indigo</span>
+                <span class="theme-swatch-desc">Wrapped '26 matte</span>
+              </span>
+              <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
+            </button>
             <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="adaptive" aria-label="Adaptive">
               <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
               <span class="theme-swatch-meta">
@@ -784,7 +792,7 @@
               </span>
               <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
             </button>
-            <button type="button" role="radio" aria-checked="true" class="theme-swatch-card active" data-theme-card="aurora" aria-label="Aurora">
+            <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="aurora" aria-label="Aurora">
               <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
               <span class="theme-swatch-meta">
                 <span class="theme-swatch-name">Aurora</span>
@@ -1094,6 +1102,14 @@
             <div class="set-block">
               <span class="set-row-label" id="lblThemePicker">Theme</span>
               <div class="theme-swatch-grid" role="radiogroup" aria-labelledby="lblThemePicker">
+                <button type="button" role="radio" aria-checked="true" class="theme-swatch-card active" data-theme-card="indigo" aria-label="Indigo Wrapped">
+                  <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
+                  <span class="theme-swatch-meta">
+                    <span class="theme-swatch-name">Indigo</span>
+                    <span class="theme-swatch-desc">Wrapped '26 matte</span>
+                  </span>
+                  <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
+                </button>
                 <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="adaptive" aria-label="Adaptive">
                   <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
                   <span class="theme-swatch-meta">
@@ -1102,7 +1118,7 @@
                   </span>
                   <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
                 </button>
-                <button type="button" role="radio" aria-checked="true" class="theme-swatch-card active" data-theme-card="aurora" aria-label="Aurora">
+                <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="aurora" aria-label="Aurora">
                   <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
                   <span class="theme-swatch-meta">
                     <span class="theme-swatch-name">Aurora</span>
