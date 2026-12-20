@@ -18,7 +18,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const REPO = 'svimran47/LyricWave';
+const REPO = 'svimran46/LyricWave';
 const CHANNELS = { stable: 'web-latest', test: 'web-test' };
 const KEY_PATH = join(ROOT, 'web-update-private.pem');
 const OUT = join(ROOT, 'dist', 'web-update');

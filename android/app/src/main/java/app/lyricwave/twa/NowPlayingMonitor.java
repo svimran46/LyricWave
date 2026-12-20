@@ -43,6 +43,8 @@ final class NowPlayingMonitor {
     @Nullable private MediaSessionManager sessionManager;
     @Nullable private volatile MediaController current;
     private boolean started;
+    private long lastRebindRequestMs;
+    private static final long REBIND_THROTTLE_MS = 60_000L;
 
     private final MediaSessionManager.OnActiveSessionsChangedListener sessionsChanged =
             controllers -> selectController(controllers);
@@ -91,8 +93,12 @@ final class NowPlayingMonitor {
         if (sessionManager == null) return;
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                // Some OEMs unbind the listener in the background; ask the system to rebind it.
-                NotificationListenerService.requestRebind(listenerComponent);
+                // Some OEMs unbind the listener in the background; throttle rebind requests to avoid resume stutter.
+                long now = SystemClock.elapsedRealtime();
+                if (lastRebindRequestMs == 0 || now - lastRebindRequestMs >= REBIND_THROTTLE_MS) {
+                    lastRebindRequestMs = now;
+                    NotificationListenerService.requestRebind(listenerComponent);
+                }
             }
             sessionManager.addOnActiveSessionsChangedListener(sessionsChanged, listenerComponent, mainHandler);
             started = true;
@@ -111,8 +117,14 @@ final class NowPlayingMonitor {
             } catch (Exception ignored) {
             }
         }
+        mainHandler.removeCallbacksAndMessages(null);
         MediaController old = current;
-        if (old != null) old.unregisterCallback(controllerCallback);
+        if (old != null) {
+            try {
+                old.unregisterCallback(controllerCallback);
+            } catch (RuntimeException ignored) {
+            }
+        }
         current = null;
         started = false;
     }
@@ -135,21 +147,36 @@ final class NowPlayingMonitor {
         if (controllers != null) {
             String own = context.getPackageName();
             for (MediaController c : controllers) {
-                if (own.equals(c.getPackageName())) continue;
-                PlaybackState s = c.getPlaybackState();
-                if (s != null && s.getState() == PlaybackState.STATE_PLAYING) {
-                    best = c;
-                    break;
+                try {
+                    if (own.equals(c.getPackageName())) continue;
+                    PlaybackState s = c.getPlaybackState();
+                    if (s != null && s.getState() == PlaybackState.STATE_PLAYING) {
+                        best = c;
+                        break;
+                    }
+                    if (best == null) best = c;
+                } catch (RuntimeException ignored) {
+                    // Skip dead or revoked media sessions without failing other apps.
                 }
-                if (best == null) best = c;
             }
         }
 
         MediaController old = current;
         boolean same = old != null && best != null && old.getSessionToken().equals(best.getSessionToken());
         if (!same) {
-            if (old != null) old.unregisterCallback(controllerCallback);
-            if (best != null) best.registerCallback(controllerCallback, mainHandler);
+            if (old != null) {
+                try {
+                    old.unregisterCallback(controllerCallback);
+                } catch (RuntimeException ignored) {
+                }
+            }
+            if (best != null) {
+                try {
+                    best.registerCallback(controllerCallback, mainHandler);
+                } catch (RuntimeException ignored) {
+                    best = null;
+                }
+            }
             current = best;
         }
         listener.onNowPlayingChanged();
@@ -162,19 +189,23 @@ final class NowPlayingMonitor {
     void control(String action, long positionMs) {
         MediaController c = current;
         if (c == null) return;
-        MediaController.TransportControls t = c.getTransportControls();
-        switch (action) {
-            case "play":
-                t.play();
-                break;
-            case "pause":
-                t.pause();
-                break;
-            case "seek":
-                if (positionMs >= 0) t.seekTo(positionMs);
-                break;
-            default:
-                break;
+        try {
+            MediaController.TransportControls t = c.getTransportControls();
+            switch (action) {
+                case "play":
+                    t.play();
+                    break;
+                case "pause":
+                    t.pause();
+                    break;
+                case "seek":
+                    if (positionMs >= 0) t.seekTo(positionMs);
+                    break;
+                default:
+                    break;
+            }
+        } catch (RuntimeException ignored) {
+            // Session may have been destroyed between selection and button tap.
         }
     }
 

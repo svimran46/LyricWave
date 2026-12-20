@@ -41,7 +41,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class WebUpdater {
 
     /** Release assets of the repo the bundles are published to; see scripts/publish-web.mjs. */
-    static final String RELEASES_URL = "https://github.com/svimran47/LyricWave/releases/download/";
+    static final String RELEASES_URL = "https://github.com/svimran46/LyricWave/releases/download/";
     static final String CHANNEL_STABLE = "stable";
     static final String CHANNEL_TEST = "test";
 

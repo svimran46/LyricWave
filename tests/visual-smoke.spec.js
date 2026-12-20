@@ -61,12 +61,11 @@ for (const vp of KEY_VIEWPORTS) {
 
     test('settings drawer opens properly with clean backdrop', async ({ page }) => {
       await page.goto('/');
+      await page.waitForLoadState('networkidle');
       await page.click('#btnOpenSettings');
-      await page.waitForTimeout(250);
 
-      // Verify settings dialog is visible
-      const isVisible = await page.locator('#settingsDialog').isVisible();
-      expect(isVisible).toBe(true);
+      // Verify settings dialog becomes visible
+      await expect(page.locator('#settingsDialog')).toBeVisible();
 
       // On desktop (width >= 1024), verify backdrop is transparent and does not blur stage
       if (vp.width >= 1024) {

@@ -28,6 +28,7 @@ public class UpdateCheckJobService extends JobService {
     static final int JOB_ID = 4711;
     private static final int NOTIFICATION_ID = 4712;
     private static final long INTERVAL_MS = 30L * 60 * 1000;
+    private volatile boolean stopped;
 
     /** Schedules the periodic check once; harmless to call on every launch. */
     static void schedule(Context context) {
@@ -50,20 +51,21 @@ public class UpdateCheckJobService extends JobService {
 
     @Override
     public boolean onStartJob(JobParameters params) {
+        stopped = false;
         final Context app = getApplicationContext();
         new Thread(() -> {
             try {
                 WebUpdater updater = WebUpdater.get(app);
-                if (updater.isAutoCheckPaused()) return;
+                if (stopped || updater.isAutoCheckPaused()) return;
                 updater.checkBlocking();
                 long ready = updater.readyVersion();
-                if (ready > 0 && updater.notificationsEnabled() && updater.shouldNotify(ready)) {
+                if (!stopped && ready > 0 && updater.notificationsEnabled() && updater.shouldNotify(ready)) {
                     if (notifyReady(app)) updater.markNotified(ready);
                 }
             } catch (RuntimeException ignored) {
                 // Best effort: the next run tries again.
             } finally {
-                jobFinished(params, false);
+                jobFinished(params, stopped);
             }
         }, "web-update-job").start();
         return true;
@@ -71,6 +73,7 @@ public class UpdateCheckJobService extends JobService {
 
     @Override
     public boolean onStopJob(JobParameters params) {
+        stopped = true;
         return true;
     }
 

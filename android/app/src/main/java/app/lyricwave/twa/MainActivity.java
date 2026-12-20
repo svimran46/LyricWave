@@ -76,6 +76,8 @@ public class MainActivity extends AppCompatActivity {
     private NowPlayingMonitor nowPlayingMonitor;
     private boolean nowPlayingPushQueued;
     private PermissionRequest pendingAudioPermissionRequest;
+    private int lastChromeColor = Color.TRANSPARENT;
+    private Boolean lastChromeLight = null;
 
     // ---- audio-reactive (beat / vocal sync) — all fields below are touched on the UI thread only,
     // except the volatile flags which the bridge threads may read. ----
@@ -85,6 +87,13 @@ public class MainActivity extends AppCompatActivity {
     private volatile boolean audioReactiveWanted;
     private volatile boolean resumed;
     private volatile boolean destroyed;
+    private final Runnable nowPlayingPushRunnable = () -> {
+        nowPlayingPushQueued = false;
+        if (destroyed || !resumed || webView == null || nowPlayingMonitor == null) return;
+        String json = nowPlayingMonitor.snapshotJson();
+        webView.evaluateJavascript(
+                "window.__lyricwaveNowPlaying && window.__lyricwaveNowPlaying(" + json + ")", null);
+    };
     /** JS is waiting for window.__lyricwaveAudioPermission(...). */
     private boolean audioPermissionPending;
 
@@ -179,8 +188,11 @@ public class MainActivity extends AppCompatActivity {
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         settings.setUserAgentString(settings.getUserAgentString() + " LyricWaveNativeApp/1.0");
 
-        // Enable hardware accelerated rendering
-        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        // Rely on window-level hardware acceleration (AndroidManifest) instead of an extra
+        // offscreen GPU layer on WebView, which doubles VRAM and causes WebGL/animation glitches.
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        webView.setVerticalScrollBarEnabled(false);
+        webView.setHorizontalScrollBarEnabled(false);
 
         // Minimal native bridge: the only capability exposed is toggling keep-screen-on,
         // because the Screen Wake Lock API is not available inside Android WebView.
@@ -232,12 +244,15 @@ public class MainActivity extends AppCompatActivity {
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                 // Without this override a WebView renderer crash kills the whole app.
                 if (webView != null) {
+                    webView.removeCallbacks(nowPlayingPushRunnable);
                     ViewGroup parent = (ViewGroup) webView.getParent();
                     if (parent != null) parent.removeView(webView);
                     webView.destroy();
                     webView = null;
                 }
-                recreate();
+                if (!destroyed && !isFinishing()) {
+                    recreate();
+                }
                 return true;
             }
         });
@@ -330,9 +345,16 @@ public class MainActivity extends AppCompatActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (intent.getBooleanExtra(EXTRA_APPLY_WEB_UPDATE, false)) applyUpdateFromNotification();
+        boolean authCallback = isAuthCallback(intent.getData());
+        if (intent.getBooleanExtra(EXTRA_APPLY_WEB_UPDATE, false) && webUpdater != null && !destroyed && webView != null) {
+            if (webUpdater.applyReadyUpdate()) {
+                webView.clearCache(false);
+                webView.loadUrl(authCallback ? startUrlFor(intent) : APP_START_URL);
+                return;
+            }
+        }
         // Returning from the Spotify login tab: hand code/state to the web app's callback handler.
-        if (webView != null && isAuthCallback(intent.getData())) {
+        if (webView != null && authCallback) {
             webView.loadUrl(startUrlFor(intent));
         }
     }
@@ -368,15 +390,9 @@ public class MainActivity extends AppCompatActivity {
     /** Exposed to page JS as window.LyricWaveNative. Keep this surface tiny. */
     /** Push the current track to the page (coalesced to at most one pending push). */
     private void queueNowPlayingPush() {
-        if (nowPlayingPushQueued || webView == null) return;
+        if (destroyed || !resumed || nowPlayingPushQueued || webView == null) return;
         nowPlayingPushQueued = true;
-        webView.postDelayed(() -> {
-            nowPlayingPushQueued = false;
-            if (webView == null || nowPlayingMonitor == null) return;
-            String json = nowPlayingMonitor.snapshotJson();
-            webView.evaluateJavascript(
-                    "window.__lyricwaveNowPlaying && window.__lyricwaveNowPlaying(" + json + ")", null);
-        }, 150);
+        webView.postDelayed(nowPlayingPushRunnable, 150);
     }
 
     // ---------------------------------------------------------------------------------------
@@ -489,6 +505,11 @@ public class MainActivity extends AppCompatActivity {
     /** Main thread. Paints the area behind the transparent system bars and sets the bar icon tint. */
     private void applyChromeColor(int color, boolean lightBackground) {
         if (destroyed) return;
+        if (lastChromeLight != null && lastChromeColor == color && lastChromeLight == lightBackground) {
+            return;
+        }
+        lastChromeColor = color;
+        lastChromeLight = lightBackground;
         if (contentRoot != null) contentRoot.setBackgroundColor(color);
         getWindow().setBackgroundDrawable(new ColorDrawable(color));
         WindowInsetsControllerCompat controller =
@@ -693,6 +714,7 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public void openMediaAccessSettings() {
             runOnUiThread(() -> {
+                if (destroyed || nowPlayingMonitor == null) return;
                 ComponentName cn = nowPlayingMonitor.getListenerComponent();
                 Intent intent;
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -748,6 +770,7 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public void setKeepScreenOn(final boolean keepOn) {
             runOnUiThread(() -> {
+                if (destroyed) return;
                 if (keepOn) {
                     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 } else {
@@ -1092,6 +1115,8 @@ public class MainActivity extends AppCompatActivity {
         // Never hold the screen on while the app is not visible.
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (webView != null) {
+            webView.removeCallbacks(nowPlayingPushRunnable);
+            nowPlayingPushQueued = false;
             webView.onPause();
         }
     }
@@ -1100,9 +1125,20 @@ public class MainActivity extends AppCompatActivity {
     protected void onDestroy() {
         destroyed = true;
         audioReactiveWanted = false;
+        if (pendingAudioPermissionRequest != null) {
+            pendingAudioPermissionRequest.deny();
+            pendingAudioPermissionRequest = null;
+        }
+        if (fileChooserCallback != null) {
+            fileChooserCallback.onReceiveValue(null);
+            fileChooserCallback = null;
+        }
         if (audioMonitor != null) audioMonitor.stop();
+        if (nowPlayingMonitor != null) nowPlayingMonitor.stop();
         if (webUpdater != null) webUpdater.shutdown();
         if (webView != null) {
+            webView.removeCallbacks(nowPlayingPushRunnable);
+            nowPlayingPushQueued = false;
             webView.destroy();
             webView = null;
         }

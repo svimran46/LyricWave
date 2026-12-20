@@ -193,7 +193,8 @@ export class BeatVisuals {
     ctx.globalCompositeOperation = 'lighter';
 
     // 1. Centre bloom (disabled in matte Wrapped Indigo theme to avoid radial glow/blackhole)
-    const isMatteTheme = typeof document !== 'undefined' && document.documentElement?.getAttribute('data-theme') === 'indigo';
+    const _curTheme = typeof document !== 'undefined' ? document.documentElement?.getAttribute('data-theme') : '';
+    const isMatteTheme = _curTheme === 'indigo' || _curTheme === 'coral-prism' || _curTheme === 'neon-contour';
     if (!isMatteTheme) {
       const radius = Math.max(1, short * p.bloomRadius * 1.6);
       const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
