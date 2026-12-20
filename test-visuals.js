@@ -3,7 +3,7 @@
  */
 
 import { BeatVisuals, computeVisualParams, detectOnset } from './visuals.js';
-import { synthesizePcm, isProjectMSupported } from './projectm-visualizer.js';
+import { VENUES, PALETTES, resolvePalette, pickDancerCount, pickChoreoVibe, poseDancer } from './pixel-dancers.js';
 
 let passed = 0;
 let failed = 0;
@@ -106,20 +106,21 @@ assert(afterFirst > before && calls.fill === afterFirst, '30fps throttle skips f
     'closing the More sheet as Fullscreen is tapped does not immediately exit fullscreen');
 }
 
-// --- projectM beat-synth ------------------------------------------------------
+// --- Cinematic Pixel Dancers ------------------------------------------------
 {
-  const rms = (a) => Math.sqrt(a.reduce((x, v) => x + v * v, 0) / a.length);
-  const state = { phase: [0, 0, 0, 0, 0], seed: 1, kick: 0 };
-  const quiet = rms(synthesizePcm({ beat: 0, energy: 0, vocal: 0 }, state, new Float32Array(1024)));
-  const loud = rms(synthesizePcm({ beat: 1, energy: 1, vocal: 1 }, state, new Float32Array(1024)));
-  assert(loud > quiet * 5, 'projectM synth: a beat frame is much louder than silence');
-  const block = synthesizePcm({ beat: 1, energy: 1, vocal: 1 }, { phase: [0, 0, 0, 0, 0], seed: 1, kick: 0 }, new Float32Array(2048));
-  assert(block.every((v) => v >= -1 && v <= 1), 'projectM synth: samples stay within [-1, 1]');
-  const s2 = { phase: [0, 0, 0, 0, 0], seed: 1, kick: 0 };
-  const a = synthesizePcm({ energy: 0.5 }, s2, new Float32Array(256));
-  const b = synthesizePcm({ energy: 0.5 }, s2, new Float32Array(256));
-  assert(Math.abs(a[255] - b[0]) < 0.2, 'projectM synth: waveform is continuous across blocks');
-  assert(isProjectMSupported() === false, 'projectM support probe is false without a DOM (and never throws)');
+  assert(VENUES.length === 3 && VENUES.includes('rooftop'), 'pixel dancers: 3 venues defined');
+  assert(resolvePalette('coral-prism').c1 === PALETTES['coral-prism'].c1, 'resolvePalette maps Wrapped 2026 themes');
+  assert(resolvePalette('adaptive', { c1: '#123456', c2: '#abcdef', c3: '#fedcba' }).c1 === '#123456', 'resolvePalette maps adaptive CSS vars');
+  assert(resolvePalette('unknown').c1 === PALETTES.indigo.c1, 'resolvePalette falls back cleanly');
+  assert(pickDancerCount(300, 'auto') === 3, 'pickDancerCount picks 3 on narrow screens');
+  assert(pickDancerCount(390, 'auto') === 5, 'pickDancerCount picks 5 on normal/wide screens');
+  assert(pickDancerCount(600, '3') === 3 && pickDancerCount(280, '5') === 5, 'pickDancerCount respects explicit override');
+  assert(pickChoreoVibe(0.8, 120, false) === 'idle', 'pickChoreoVibe idles when paused');
+  assert(pickChoreoVibe(0.2, 95, true) === 'groove', 'pickChoreoVibe picks groove for chill tracks');
+  assert(pickChoreoVibe(0.5, 122, true) === 'house', 'pickChoreoVibe picks house for mid-tempo');
+  assert(pickChoreoVibe(0.85, 145, true) === 'hype', 'pickChoreoVibe picks hype for high-energy drops');
+  const sk = poseDancer(0.25, { bounce: 2, sway: 3, armAmp: 0.8, step: 2 }, 0.5, 0, 1, false, 0.7);
+  assert(Number.isFinite(sk.headX) && Number.isFinite(sk.lWr.y) && Number.isFinite(sk.rFoot.y), 'poseDancer produces finite coordinates');
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

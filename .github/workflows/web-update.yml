@@ -17,7 +17,6 @@ on:
       - 'privacy.html'
       - 'styles.css'
       - 'icons/**'
-      - 'vendor/projectm/**'
       - 'manifest.webmanifest'
       - 'android/app/src/main/assets/**'
       - 'android/app/build.gradle'

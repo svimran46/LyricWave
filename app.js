@@ -31,7 +31,7 @@ import { AudioReactive } from './audio-reactive.js';
 import { translateLyrics, defaultTargetLang, TRANSLATE_LANGUAGES, TranslationQuotaError } from './translate.js';
 import { BeatVisuals } from './visuals.js';
 import { kineticRoles } from './kinetic.js';
-import { ProjectMVisualizer, isProjectMSupported } from './projectm-visualizer.js';
+import { PixelDancers } from './pixel-dancers.js';
 import { LyricCardMaker } from './card.js';
 import { LibraryCollector } from './library.js';
 import { MusicBrainzClient } from './musicbrainz.js';
@@ -662,25 +662,18 @@ const beatVisuals = fsVisualsCanvas
   ? new BeatVisuals(fsVisualsCanvas, reelContainer, { minFrameIntervalMs: reel.minFrameIntervalMs })
   : null;
 
-// Fullscreen projectM (MilkDrop) visualizer: WASM + WebGL 2, loaded the first time fullscreen opens.
+// Fullscreen cinematic 32-bit Pixel Dancers stage (dedicated zone below lyrics).
 const STORAGE_VISUALIZER_KEY = 'lyricwave_visualizer';
-const STORAGE_VISUALIZER_LIVE_KEY = 'lyricwave_visualizer_live';
-const projectmCanvas = document.getElementById('projectmCanvas');
-const btnProjectMNext = document.getElementById('btnProjectMNext');
-const projectmPresetName = document.getElementById('projectmPresetName');
-let visualizerMode = localStorage.getItem(STORAGE_VISUALIZER_KEY) || 'projectm';
-let visualizerLive = localStorage.getItem(STORAGE_VISUALIZER_LIVE_KEY) === 'true';
-let projectmSupported = null; // probed lazily (creates a throwaway WebGL 2 context)
-let projectmSession = 0;
-let presetNameTimer = null;
-const projectm = projectmCanvas ? new ProjectMVisualizer(projectmCanvas, {
-  onPresetChange: (name) => {
-    if (!projectmPresetName) return;
-    projectmPresetName.textContent = name;
-    btnProjectMNext?.classList.add('show-name');
-    clearTimeout(presetNameTimer);
-    presetNameTimer = setTimeout(() => btnProjectMNext?.classList.remove('show-name'), 3500);
-  }
+const STORAGE_VISUALIZER_CREW_KEY = 'lyricwave_visualizer_crew';
+const STORAGE_VISUALIZER_VENUE_KEY = 'lyricwave_visualizer_venue';
+const pixelDancersCanvas = document.getElementById('pixelDancersCanvas');
+let visualizerMode = localStorage.getItem(STORAGE_VISUALIZER_KEY) || 'dancers';
+if (visualizerMode !== 'classic') visualizerMode = 'dancers';
+let visualizerCrew = localStorage.getItem(STORAGE_VISUALIZER_CREW_KEY) || 'auto';
+let visualizerVenue = localStorage.getItem(STORAGE_VISUALIZER_VENUE_KEY) || 'rooftop';
+const pixelDancers = pixelDancersCanvas ? new PixelDancers(pixelDancersCanvas, {
+  countPref: visualizerCrew,
+  venue: visualizerVenue
 }) : null;
 
 // Stage / mini player state
@@ -774,15 +767,16 @@ function updateStageTick(tick) {
   }
   const reelState = reel.render(tick.effectiveMs, tick.isPlaying);
   applyReelState(reelState, tick.effectiveMs);
-  const projectmOn = Boolean(projectm?.active && projectm.ready);
-  if (beatVisuals?.active || projectmOn) {
+  const dancersOn = Boolean(pixelDancers?.active);
+  if (beatVisuals?.active || dancersOn) {
     // 'pulse' already pulled this tick's beat frame; other styles don't read it, so pull it here.
     let frame = reelState;
     if (reelState.animationStyle !== 'pulse') {
       try { frame = audioReactive.getFrame(tick.effectiveMs); } catch { frame = null; }
     }
     if (beatVisuals?.active) beatVisuals.render(frame, performance.now());
-    if (projectmOn) projectm.render(frame, tick.isPlaying);  }
+    if (dancersOn) pixelDancers.render(frame, tick.isPlaying);
+  }
 }
 
 /** Artwork for the stage header and the mini player, with a glyph fallback when missing or broken. */
@@ -4083,13 +4077,6 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  // 'N' or 'n': next projectM preset while it runs fullscreen
-  if ((e.key === 'n' || e.key === 'N') && plainKey && projectm?.active && projectm.ready) {
-    e.preventDefault();
-    projectm.nextPreset(true);
-    return;
-  }
-
   // 'ArrowUp': Nudge sync offset later (+100ms)
   if (e.key === 'ArrowUp' && !e.ctrlKey && !e.metaKey) {
     e.preventDefault();
@@ -4155,67 +4142,28 @@ document.addEventListener('fullscreenchange', () => {
 });
 
 /**
- * Start/stop projectM with fullscreen. Shows its canvas only once the WASM module is running, so
- * the classic beat visuals stay up while it loads (or if this device can't run it).
+ * Start/stop the cinematic Pixel Dancers stage in fullscreen mode.
  */
-async function syncProjectM(isFs = isReelFullscreen()) {
-  if (!projectm) return;
-  const session = ++projectmSession;
-  const want = isFs && visualizerMode === 'projectm';
-  if (want && projectmSupported === null) projectmSupported = isProjectMSupported();
-  if (!want || !projectmSupported) {
-    projectm.setActive(false);
-    projectm.releaseLiveStream();
-    delete reelContainer.dataset.visualizer;
-    btnProjectMNext?.classList.add('hidden');
-    return;
-  }
-  const ok = await projectm.setActive(true);
-  if (session !== projectmSession) return;
-  if (!ok) {
-    delete reelContainer.dataset.visualizer;
-    return;
-  }
-  reelContainer.dataset.visualizer = 'projectm';
-  btnProjectMNext?.classList.remove('hidden');
-  if (visualizerLive && !projectm.hasLiveAudio) {
-    const stream = await openVisualizerAudio();
-    if (session !== projectmSession || !projectm.active) {
-      stream?.getTracks().forEach((t) => t.stop());
-      return;
-    }
-    if (stream) projectm.setLiveStream(stream);
+function syncPixelDancers(isFs = isReelFullscreen()) {
+  if (!pixelDancers) return;
+  const want = isFs && visualizerMode === 'dancers';
+  if (want) {
+    reelContainer.dataset.visualizer = 'dancers';
+    pixelDancers.setCountPref(visualizerCrew);
+    pixelDancers.setVenue(visualizerVenue);
+    pixelDancers.setActive(true);
+    pixelDancers.resize();
+  } else {
+    pixelDancers.setActive(false);
+    if (reelContainer.dataset.visualizer === 'dancers') delete reelContainer.dataset.visualizer;
   }
 }
 
-/**
- * Live audio for projectM: system audio in the desktop app (loopback, answered by the main
- * process), the microphone elsewhere. Resolves null when unavailable or refused.
- */
-async function openVisualizerAudio() {
-  try {
-    if (IS_DESKTOP_APP && navigator.mediaDevices?.getDisplayMedia) {
-      const stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
-      stream.getVideoTracks().forEach((t) => { t.stop(); stream.removeTrack(t); });
-      if (stream.getAudioTracks().length) return stream;
-    }
-    if (navigator.mediaDevices?.getUserMedia) {
-      return await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-      });
-    }
-  } catch (err) {
-    console.warn('Visualizer audio unavailable:', err);
-    showAlert(IS_DESKTOP_APP
-      ? 'Could not capture system audio; projectM follows the beat instead.'
-      : 'Microphone unavailable; projectM follows the beat instead.', 'info');
-  }
-  return null;
-}
-
-btnProjectMNext?.addEventListener('click', (e) => {
-  e.stopPropagation();
-  projectm?.nextPreset(true);
+// Tap/click on fullscreen stage triggers a drop pulse + sparks.
+document.getElementById('reelStage')?.addEventListener('click', (e) => {
+  if (!pixelDancers?.active) return;
+  if (e.target && e.target.closest && e.target.closest('button, a, input, select')) return;
+  pixelDancers.triggerDrop();
 });
 
 function onReelFullscreenChange() {
@@ -4225,8 +4173,9 @@ function onReelFullscreenChange() {
   btnReelExitFs?.classList.toggle('hidden', !isFs);
   resetCursorIdleTimer();
   reel.resizeCanvas();
+  pixelDancers?.resize();
   beatVisuals?.setActive(isFs);
-  syncProjectM(isFs);
+  syncPixelDancers(isFs);
   syncAudioReactive();
 
   if (isFs || (engine && engine.isPlaying)) {
@@ -4281,35 +4230,46 @@ if (settingHaptics) {
     if (hapticsEnabled) haptic('confirm'); // let the user feel what they just turned on
   });
 }
-// Fullscreen visualizer: projectM (default) or the classic canvas beat visuals.
+// Fullscreen visualizer: Pixel dancers (default) or the classic canvas beat visuals.
 const settingVisualizer = document.getElementById('settingVisualizer');
-const settingVisualizerLive = document.getElementById('settingVisualizerLive');
-const lblVisualizerLive = document.getElementById('lblVisualizerLive');
+const settingVisualizerCrew = document.getElementById('settingVisualizerCrew');
+const settingVisualizerVenue = document.getElementById('settingVisualizerVenue');
+function updateVisualizerSubrows() {
+  const show = visualizerMode === 'dancers';
+  document.getElementById('rowVisualizerCrew')?.classList.toggle('hidden', !show);
+  document.getElementById('rowVisualizerVenue')?.classList.toggle('hidden', !show);
+}
 function setVisualizerMode(mode) {
-  visualizerMode = mode === 'classic' ? 'classic' : 'projectm';
+  visualizerMode = mode === 'classic' ? 'classic' : 'dancers';
   safeSet(STORAGE_VISUALIZER_KEY, visualizerMode);
   if (settingVisualizer) settingVisualizer.value = visualizerMode;
-  document.getElementById('rowVisualizerLive')?.classList.toggle('hidden', visualizerMode !== 'projectm');
-  syncProjectM();
+  updateVisualizerSubrows();
+  syncPixelDancers();
 }
-function setVisualizerLive(on) {
-  visualizerLive = Boolean(on);
-  safeSet(STORAGE_VISUALIZER_LIVE_KEY, visualizerLive ? 'true' : 'false');
-  if (settingVisualizerLive) settingVisualizerLive.checked = visualizerLive;
-  if (!visualizerLive) projectm?.releaseLiveStream();
-  syncProjectM();
+function setVisualizerCrew(crew) {
+  visualizerCrew = crew === '3' || crew === '5' ? crew : 'auto';
+  safeSet(STORAGE_VISUALIZER_CREW_KEY, visualizerCrew);
+  if (settingVisualizerCrew) settingVisualizerCrew.value = visualizerCrew;
+  pixelDancers?.setCountPref(visualizerCrew);
 }
-if (lblVisualizerLive) {
-  lblVisualizerLive.textContent = IS_DESKTOP_APP ? 'projectM reacts to system audio' : 'projectM listens through the mic';
+function setVisualizerVenue(venue) {
+  visualizerVenue = venue === 'club' || venue === 'alley' ? venue : 'rooftop';
+  safeSet(STORAGE_VISUALIZER_VENUE_KEY, visualizerVenue);
+  if (settingVisualizerVenue) settingVisualizerVenue.value = visualizerVenue;
+  pixelDancers?.setVenue(visualizerVenue);
 }
 if (settingVisualizer) {
   settingVisualizer.value = visualizerMode;
-  document.getElementById('rowVisualizerLive')?.classList.toggle('hidden', visualizerMode !== 'projectm');
+  updateVisualizerSubrows();
   settingVisualizer.addEventListener('change', (e) => setVisualizerMode(e.target.value));
 }
-if (settingVisualizerLive) {
-  settingVisualizerLive.checked = visualizerLive;
-  settingVisualizerLive.addEventListener('change', (e) => setVisualizerLive(e.target.checked));
+if (settingVisualizerCrew) {
+  settingVisualizerCrew.value = visualizerCrew;
+  settingVisualizerCrew.addEventListener('change', (e) => setVisualizerCrew(e.target.value));
+}
+if (settingVisualizerVenue) {
+  settingVisualizerVenue.value = visualizerVenue;
+  settingVisualizerVenue.addEventListener('change', (e) => setVisualizerVenue(e.target.value));
 }
 
 if (settingOffsetSlider) {
@@ -4545,7 +4505,9 @@ if (btnResetDefaults) {
     safeSet(STORAGE_HAPTICS_KEY, 'true');
     if (settingHaptics) settingHaptics.checked = true;
     setVisualizerLive(false);
-    setVisualizerMode('projectm');
+    setVisualizerMode('dancers');
+    setVisualizerCrew('auto');
+    setVisualizerVenue('rooftop');
 
     // 5. Turn off debug diagnostics
     if (settingDebugMode) {

@@ -31,7 +31,7 @@ const STATIC_ASSETS = [
   './backup.js',
   './mic.js',
   './shazam-core.js',
-  './projectm-visualizer.js',
+  './pixel-dancers.js',
   './search.js',
   './lastfm.js',
   './spotify-source.js',

@@ -627,18 +627,13 @@
         <!-- Fullscreen-only neon laser line around the screen edge -->
         <div class="fs-laser" aria-hidden="true"></div>
         <button id="btnReelExitFs" class="reel-fs-exit hidden" type="button" aria-label="Exit fullscreen"><svg class="icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button>
-        <!-- projectM: next preset (fullscreen only, shown when the projectM visualizer runs) -->
-        <button id="btnProjectMNext" class="reel-fs-preset hidden" type="button" aria-label="Next visualizer preset" title="Next visual (N)">
-          <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-wave"/></svg>
-          <span id="projectmPresetName" class="reel-fs-preset-name"></span>
-        </button>
 
         <!-- Animated sine waves canvas + centered OLED line box -->
         <div class="reel-stage" id="reelStage">
           <!-- Subtle blurred cover-art backdrop for Album Adaptive theme -->
           <div id="stageArtBackdrop" class="stage-art-backdrop hidden" aria-hidden="true"></div>
-          <!-- Fullscreen-only projectM (MilkDrop) visualizer, WebGL 2 + WebAssembly -->
-          <canvas id="projectmCanvas" class="projectm-canvas" aria-hidden="true"></canvas>
+          <!-- Fullscreen-only cinematic 32-bit Pixel Dancers stage (strictly below lyrics) -->
+          <canvas id="pixelDancersCanvas" class="pixel-dancers-canvas" aria-hidden="true"></canvas>
           <!-- Fullscreen-only beat visuals (bloom, rings, particles) behind the waves -->
           <canvas id="fsVisualsCanvas" class="fs-visuals-canvas" aria-hidden="true"></canvas>
           <canvas id="reelCanvas" class="reel-canvas"></canvas>
@@ -1271,16 +1266,25 @@
             <div class="set-row">
               <label class="set-row-label" for="settingVisualizer">Fullscreen visualizer</label>
               <select id="settingVisualizer" class="set-select">
-                <option value="projectm">projectM (MilkDrop)</option>
+                <option value="dancers">Pixel dancers</option>
                 <option value="classic">Classic beat visuals</option>
               </select>
             </div>
-            <div class="set-row" id="rowVisualizerLive">
-              <label class="set-row-label" for="settingVisualizerLive" id="lblVisualizerLive">projectM reacts to live audio</label>
-              <label class="switch">
-                <input id="settingVisualizerLive" type="checkbox">
-                <span class="slider-round"></span>
-              </label>
+            <div class="set-row" id="rowVisualizerCrew">
+              <label class="set-row-label" for="settingVisualizerCrew">Dancer crew</label>
+              <select id="settingVisualizerCrew" class="set-select">
+                <option value="auto">Auto (3–5)</option>
+                <option value="5">5 dancers</option>
+                <option value="3">3 dancers</option>
+              </select>
+            </div>
+            <div class="set-row" id="rowVisualizerVenue">
+              <label class="set-row-label" for="settingVisualizerVenue">Stage venue</label>
+              <select id="settingVisualizerVenue" class="set-select">
+                <option value="rooftop">Rooftop Night</option>
+                <option value="club">Club Floor</option>
+                <option value="alley">Neon Alley</option>
+              </select>
             </div>
             <div class="set-row">
               <label class="set-row-label" for="settingHaptics">Haptic feedback</label>

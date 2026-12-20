@@ -44,11 +44,9 @@ for (const file of [...seen].sort()) {
 }
 assert(allowed.has('index.html') && allowed.has('styles.css'), 'index.html and styles.css are packed into the APK');
 
-// projectM loads its WASM module and presets dynamically, which the import scan above can't see.
-assert(/include 'vendor\/projectm\/\*\*'/.test(gradle), 'vendor/projectm/** (projectM WASM + presets) is packed into the APK');
-for (const f of ['vendor/projectm/projectm.js', 'vendor/projectm/projectm.wasm', 'vendor/projectm/presets.json']) {
-  assert(existsSync(f), `${f} exists`);
-}
+// Pixel dancers module is bundled directly into the APK.
+assert(allowed.has('pixel-dancers.js'), 'pixel-dancers.js is packed into the APK');
+assert(existsSync('pixel-dancers.js'), 'pixel-dancers.js exists');
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

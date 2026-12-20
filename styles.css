@@ -10067,58 +10067,42 @@ body.stage-open .toast-region {
 }
 
 /* =====================================================================
-   projectM (MilkDrop) fullscreen visualizer
+   Cinematic 32-bit Pixel Dancers fullscreen stage (below lyrics)
    ===================================================================== */
-.projectm-canvas {
+.pixel-dancers-canvas {
   position: absolute;
-  inset: 0;
+  left: 0;
+  right: 0;
+  bottom: var(--safe-b, 0px);
   width: 100%;
-  height: 100%;
-  z-index: 0;
+  height: var(--dancer-stage-h, 172px);
+  z-index: 4;
   pointer-events: none;
   display: none;
-  background: #000;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }
 
-.reel-container[data-visualizer="projectm"]:fullscreen .projectm-canvas,
-.reel-container[data-visualizer="projectm"].is-pseudo-fs .projectm-canvas {
+.reel-container[data-visualizer="dancers"]:fullscreen,
+.reel-container[data-visualizer="dancers"].is-pseudo-fs {
+  --dancer-stage-h: clamp(132px, 22vh, 184px);
+}
+
+.reel-container[data-visualizer="dancers"]:fullscreen .reel-stage,
+.reel-container[data-visualizer="dancers"].is-pseudo-fs .reel-stage {
+  padding-bottom: calc(var(--dancer-stage-h, 172px) + var(--safe-b, 0px));
+}
+
+.reel-container[data-visualizer="dancers"]:fullscreen .pixel-dancers-canvas,
+.reel-container[data-visualizer="dancers"].is-pseudo-fs .pixel-dancers-canvas {
   display: block;
 }
 
-/* projectM replaces the bloom/particles layer; the laser border keeps pulsing. */
-.reel-container[data-visualizer="projectm"]:fullscreen .fs-visuals-canvas,
-.reel-container[data-visualizer="projectm"].is-pseudo-fs .fs-visuals-canvas {
-  display: none;
-}
-
-/* Keep the sine waves as a faint accent so the preset stays the star. */
-.reel-container[data-visualizer="projectm"]:fullscreen .reel-canvas,
-.reel-container[data-visualizer="projectm"].is-pseudo-fs .reel-canvas {
-  opacity: 0.35;
-}
-
-/* Lyrics stay readable on bright presets, whatever the theme: light text on a dark glass box. */
-.reel-container[data-visualizer="projectm"]:fullscreen,
-.reel-container[data-visualizer="projectm"].is-pseudo-fs {
-  --reel-text-color: #ffffff;
-  --reel-word-unrevealed: rgba(255, 255, 255, 0.55);
-  --reel-word-revealed: #ffffff;
-  --lyric-active: #ffffff;
-  --lyric-dim: rgba(255, 255, 255, 0.6);
-}
-
-.reel-container[data-visualizer="projectm"]:fullscreen .reel-line-box,
-.reel-container[data-visualizer="projectm"].is-pseudo-fs .reel-line-box {
-  background: rgba(0, 0, 0, 0.55);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-}
-
-.reel-container[data-visualizer="projectm"]:fullscreen .reel-line-box,
-.reel-container[data-visualizer="projectm"]:fullscreen .reel-ambient-line,
-.reel-container[data-visualizer="projectm"].is-pseudo-fs .reel-line-box,
-.reel-container[data-visualizer="projectm"].is-pseudo-fs .reel-ambient-line {
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 12px rgba(0, 0, 0, 0.6);
+@media (max-height: 520px) {
+  .reel-container[data-visualizer="dancers"]:fullscreen,
+  .reel-container[data-visualizer="dancers"].is-pseudo-fs {
+    --dancer-stage-h: clamp(92px, 26vh, 128px);
+  }
 }
 
 .reel-fs-preset {
