@@ -53,7 +53,7 @@ export const CONFIG = {
   RECOGNITION_PROVIDER: "shazam",
 
   /**
-   * Base URL for serverless backend API endpoints (/api/recognize, /api/charts, /api/news).
+   * Base URL for serverless backend API endpoints (/api/recognize, /api/charts, /api/musicbrainz).
    * Automatically targets https://lyricwave.pages.dev when running inside standalone Android app.
    */
   /**

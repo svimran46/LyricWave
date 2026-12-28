@@ -1,0 +1,12 @@
+# Repository files that are not part of the app
+/android/* / 302
+/desktop/* / 302
+/docs/* / 302
+/scripts/* / 302
+/tests/* / 302
+/test-recognition / 302
+/test-recognition.html / 302
+/README.md https://github.com/svimran46/LyricWave 302
+/CONTRIBUTING.md https://github.com/svimran46/LyricWave 302
+/SPOTIFY_SETUP.md https://github.com/svimran46/LyricWave 302
+/package.json / 302

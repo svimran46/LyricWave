@@ -197,10 +197,14 @@ export class ReelVisualizer {
         const duration = Math.max(1000, lineEnd - lineStart);
         const wordInterval = duration / Math.max(1, words.length);
 
+        // Real word times when the lyrics have them (enhanced LRC); an even split otherwise
+        const timed = Array.isArray(line.words) && line.words.length === words.length ? line.words : null;
         this.activeWords = words.map((w, idx) => ({
           text: w,
-          startMs: lineStart + (idx * wordInterval),
-          endMs: lineStart + ((idx + 1) * wordInterval)
+          startMs: timed ? timed[idx].startMs : lineStart + (idx * wordInterval),
+          endMs: timed
+            ? (timed[idx + 1]?.startMs ?? Math.min(lineEnd, timed[idx].startMs + 900))
+            : lineStart + ((idx + 1) * wordInterval)
         }));
       } else {
         this.activeWords = [];

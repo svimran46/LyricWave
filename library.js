@@ -440,6 +440,28 @@ export class LibraryCollector {
     return run;
   }
 
+  /**
+   * Mark or unmark a song as a favourite. Resolves true when it is now a favourite.
+   * A song that isn't in the library yet (its play is still being saved) is added first.
+   */
+  async setFavorite(track, on) {
+    const now = this.now();
+    const saved = await this.exclusive(async () => {
+      let row = await this.store.findTrack(track);
+      if (!row && on) row = track.openTrack ? buildOpenTrackRow(track, { now, played: false }) : buildProvisionalTrackRow(track, now);
+      if (!row) return false;
+      await this.store.putTrack({ ...row, favoritedAt: on ? now : 0 });
+      return on;
+    });
+    this.onChange();
+    return saved;
+  }
+
+  async isFavorite(track) {
+    if (!isCollectable(track)) return false;
+    return Boolean((await this.store.findTrack(track))?.favoritedAt);
+  }
+
   /** Record a play. Resolves the stored row (after MusicBrainz matching when it was needed). */
   async collect(track) {
     if (!isCollectable(track)) return null;
@@ -549,6 +571,7 @@ export class LibraryCollector {
           resolved = {
             ...resolved,
             playCount: (twin.playCount || 0) + (current.playCount || 0),
+            favoritedAt: Math.max(twin.favoritedAt || 0, current.favoritedAt || 0),
             firstSeenAt: Math.min(twin.firstSeenAt || now, current.firstSeenAt || now),
             sources: [...new Set([...(twin.sources || []), ...(current.sources || [])])]
           };

@@ -18,6 +18,7 @@
  */
 
 import { openLicenseAllowsFullLyrics } from './types.js';
+import { recordLyricVideo, videoSupport } from './lyric-video.js';
 
 export const MAX_QUOTE_LINES = 4;
 export const MAX_QUOTE_CHARS = 220;
@@ -283,18 +284,18 @@ function nativeCardBridge() {
 // Drawing
 // ---------------------------------------------------------------------------
 
-function font(weight, size) {
+export function font(weight, size) {
   return `${weight} ${size}px ${FONT_FAMILY}`;
 }
 
-function measurerFor(ctx, weight) {
+export function measurerFor(ctx, weight) {
   return (size) => {
     ctx.font = font(weight, size);
     return (s) => ctx.measureText(s).width;
   };
 }
 
-function roundRectPath(ctx, x, y, w, h, r) {
+export function roundRectPath(ctx, x, y, w, h, r) {
   ctx.beginPath();
   if (typeof ctx.roundRect === 'function') {
     ctx.roundRect(x, y, w, h, r);
@@ -309,7 +310,7 @@ function roundRectPath(ctx, x, y, w, h, r) {
 }
 
 /** Draws an image to cover the rect (like CSS object-fit: cover). */
-function drawCover(ctx, img, x, y, w, h) {
+export function drawCover(ctx, img, x, y, w, h) {
   const iw = img.naturalWidth || img.width;
   const ih = img.naturalHeight || img.height;
   if (!iw || !ih) return;
@@ -335,7 +336,7 @@ function drawBlurredCover(ctx, img, w, h, makeCanvas) {
   ctx.restore();
 }
 
-function drawBackground(ctx, style, w, h, art, makeCanvas) {
+export function drawBackground(ctx, style, w, h, art, makeCanvas) {
   const grad = ctx.createLinearGradient(0, 0, w, h);
   grad.addColorStop(0, style.bg[0]);
   grad.addColorStop(1, style.bg[1]);
@@ -537,6 +538,17 @@ export function upscaleArtUrl(url) {
   return String(url).replace(/\/(\d{2,4})x(\d{2,4})(bb|cc|-\d+)?\.(jpg|jpeg|png|webp)(\?.*)?$/i, (m, _w, _h, suffix = 'bb', ext) => `/600x600${suffix}.${ext}`);
 }
 
+function saveBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
 const STORAGE_STYLE_KEY = 'lyricwave_card_style';
 const STORAGE_FORMAT_KEY = 'lyricwave_card_format';
 
@@ -576,6 +588,9 @@ export class LyricCardMaker {
     this.btnShare = q('btnLyricCardShare');
     this.btnDownload = q('btnLyricCardDownload');
     this.btnClose = q('btnCloseLyricCard');
+    this.btnVideo = q('btnLyricCardVideo');
+    this.videoLabel = q('lyricCardVideoLabel');
+    this._videoAbort = null;
 
     this.style = readPref(STORAGE_STYLE_KEY, CARD_STYLES, DEFAULT_CARD_STYLE);
     this.format = readPref(STORAGE_FORMAT_KEY, CARD_FORMATS, DEFAULT_CARD_FORMAT);
@@ -599,6 +614,7 @@ export class LyricCardMaker {
     this.btnShare?.addEventListener('click', () => this.share());
     this.btnDownload?.addEventListener('click', () => this.download());
     this.btnClose?.addEventListener('click', () => this.close());
+    this.btnVideo?.addEventListener('click', () => this.saveVideo());
     this.backdrop?.addEventListener('click', (e) => { if (e.target === this.backdrop) this.close(); });
 
     // The Android app shares through its native bridge (its WebView has no Web Share API).
@@ -608,6 +624,8 @@ export class LyricCardMaker {
       && typeof File !== 'undefined'
       && (() => { try { return navigator.canShare({ files: [new File([''], 'x.png', { type: 'image/png' })] }); } catch { return false; } })();
     this.shareMode = cardShareMode({ hasNativeBridge: Boolean(this.native), canShareFiles });
+    // The Android app can only save images so far, so the video button stays hidden there
+    this.btnVideo?.classList.toggle('hidden', Boolean(this.native) || !videoSupport());
     if (this.shareMode === 'none' && this.btnShare) {
       this.btnShare.classList.add('hidden');
       this.btnShare.disabled = true;
@@ -666,6 +684,7 @@ export class LyricCardMaker {
 
   close() {
     if (!this.isOpen) return;
+    this._videoAbort?.abort();
     this.backdrop.classList.add('hidden');
     this.backdrop.setAttribute('aria-hidden', 'true');
     clearTimeout(this._blobTimer);
@@ -785,6 +804,46 @@ export class LyricCardMaker {
     }
   }
 
+  /** Records the selected lines as a short animated clip (no sound). Tapping again cancels. */
+  async saveVideo() {
+    if (this._videoAbort) { this._videoAbort.abort(); return; }
+    if (this._busy) return;
+    this._busy = true;
+    const abort = new AbortController();
+    this._videoAbort = abort;
+    const controls = [this.btnShare, this.btnDownload].filter(Boolean);
+    controls.forEach((b) => { b.disabled = true; });
+    const { start, end } = this.selection;
+    try {
+      const { blob, ext } = await recordLyricVideo({
+        lines: this.lines.slice(start, end + 1),
+        nextTimeMs: this.lines[end + 1]?.timeMs ?? null,
+        title: this.track?.title,
+        artist: this.track?.artist,
+        art: this.art,
+        style: this.style,
+        format: this.format,
+        limits: this.limits,
+        credit: cardLicenseCredit(this.track, this.lyricsData),
+        signal: abort.signal,
+        onProgress: (p) => { if (this.videoLabel) this.videoLabel.textContent = `Cancel (${Math.round(p * 100)}%)`; }
+      });
+      saveBlob(blob, cardFileName(this.track).replace(/\.png$/, `.${ext}`));
+      this.notify('Lyric video saved. Add the song in Instagram or TikTok when you post it.', 'success');
+    } catch (err) {
+      if (err?.name === 'AbortError') this.notify('Video cancelled.', 'info');
+      else {
+        console.warn('[LyricCard] video failed', err);
+        this.notify('Couldn’t make the video in this browser.', 'error');
+      }
+    } finally {
+      this._videoAbort = null;
+      this._busy = false;
+      controls.forEach((b) => { b.disabled = false; });
+      if (this.videoLabel) this.videoLabel.textContent = 'Save video';
+    }
+  }
+
   /** Android app: hands the PNG to the system share sheet. Returns false if the bridge refused it. */
   _shareNative() {
     try {
@@ -821,14 +880,7 @@ export class LyricCardMaker {
     }
     try {
       const blob = await this.toBlob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = cardFileName(this.track);
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      saveBlob(blob, cardFileName(this.track));
       this.notify('Lyrics card saved.', 'info');
     } catch (err) {
       console.warn('[LyricCard] download failed', err);

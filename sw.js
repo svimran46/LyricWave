@@ -2,7 +2,7 @@
  * LyricWave Service Worker (PWA Offline & Shell Caching)
  */
 
-const CACHE_NAME = 'lyricwave-v36';
+const CACHE_NAME = 'lyricwave-v40';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -10,7 +10,6 @@ const STATIC_ASSETS = [
   './styles.css',
   './config.js',
   './auth.js',
-  './user-auth.js',
   './types.js',
   './engine.js',
   './lyrics.js',
@@ -33,6 +32,11 @@ const STATIC_ASSETS = [
   './shazam-core.js',
   './pixel-dancers.js',
   './search.js',
+  './song-match.js',
+  './translation.js',
+  './mini-window.js',
+  './lyric-video.js',
+  './mp4.js',
   './lastfm.js',
   './spotify-source.js',
   './phone-source.js',
@@ -69,49 +73,37 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(event.request.url);
 
-  // Bypass service worker caching for external APIs, streaming audio, and backend functions
-  if (
-    url.hostname.includes('spotify.com') ||
-    url.hostname.includes('lrclib.net') ||
-    url.hostname.includes('audioscrobbler.com') ||
-    url.hostname.includes('apple.com') ||
-    url.hostname.includes('deezer.com') ||
-    url.hostname.includes('musicbrainz.org') ||
-    url.hostname.includes('wikidata.org') ||
-    url.hostname.includes('wikimedia.org') ||
-    url.hostname.includes('listenbrainz.org') ||
-    url.hostname.includes('coverartarchive.org') ||
-    url.hostname.includes('archive.org') ||
-    url.hostname.includes('openverse.org') ||
-    // Free music streams from its host (Jamendo, Wikimedia...); never cached, range requests untouched
-    (url.origin !== self.location.origin && (event.request.destination === 'audio' || event.request.destination === 'video')) ||
-    url.pathname.startsWith('/api/')
-  ) {
-    return;
-  }
+  // Only the app's own files. Everything else (artwork, fonts, audio, lyrics APIs) goes straight to
+  // the network: a request re-sent from here falls under this worker's connect-src policy, which
+  // blocked cover art for returning visitors.
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
 
-  // Stale-While-Revalidate for app assets
-  event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      const fetchPromise = fetch(event.request)
-        .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
-            const responseToCache = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(event.request, responseToCache);
-            });
-          }
-          return networkResponse;
-        })
-        .catch(async () => {
-          // If offline and request is for page navigation, fallback to cached index.html
-          if (event.request.mode === 'navigate') {
-            return (await caches.match('./index.html')) || (await caches.match('/index.html'));
-          }
-          return cachedResponse || new Response('Network error occurred.', { status: 503, statusText: 'Service Unavailable' });
-        });
-
-      return cachedResponse || fetchPromise;
-    })
-  );
+  event.respondWith(appFile(event.request));
 });
+
+const NETWORK_WAIT_MS = 3000;
+
+/**
+ * Network first, so every page load gets files from one deploy instead of a mix of old and new.
+ * Falls back to the cached copy when offline, or when the network takes too long.
+ */
+async function appFile(request) {
+  const cache = await caches.open(CACHE_NAME);
+  const fromCache = async () => (await cache.match(request, { ignoreSearch: request.mode === 'navigate' }))
+    || (request.mode === 'navigate' ? cache.match('./index.html') : undefined);
+
+  const network = fetch(request).then((res) => {
+    if (res.ok && res.type === 'basic') cache.put(request, res.clone()).catch(() => {});
+    return res;
+  });
+  network.catch(() => {}); // handled below; avoids an unhandled rejection after a timeout
+
+  const slow = new Promise((resolve) => setTimeout(resolve, NETWORK_WAIT_MS, null));
+  try {
+    const first = await Promise.race([network, slow]);
+    if (first) return first;
+    return (await fromCache()) || (await network);
+  } catch {
+    return (await fromCache()) || new Response('You are offline.', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+  }
+}

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>LyricWave — Live Synced Animated Lyrics</title>
-  <meta name="description" content="Experience synchronized, animated lyrics for whatever music is playing, on any platform, with an OLED reel visualizer.">
+  <title>LyricWave: live synced lyrics for any song</title>
+  <meta name="description" content="Experience synchronized, animated lyrics for whatever music is playing, on any device.">
   
   <!-- PWA & Mobile Meta Tags -->
   <meta name="theme-color" content="#1F1F1F">
@@ -76,8 +76,13 @@
     <symbol id="i-flame" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a7 7 0 0 0 7-7c0-3.5-2.5-5.5-3.5-8.5-.3-.9-.6-2-.5-3.5-3 1.5-5 4.5-5 7.5-1.5-.7-2-2.2-2-3.5C5.5 9.5 5 12 5 15a7 7 0 0 0 7 7z"/></symbol>
     <symbol id="i-newspaper" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8z"/></symbol>
     <symbol id="i-pointer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V10"/><path d="M12 10V9a1.5 1.5 0 0 1 3 0v1.5"/><path d="M15 10.5a1.5 1.5 0 0 1 3 0V15a7 7 0 0 1-7 7 6 6 0 0 1-5.2-3l-2.6-4.4a1.5 1.5 0 0 1 2.6-1.5L9 15"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.5S3.5 15.6 3.5 9.4A4.7 4.7 0 0 1 12 6.7a4.7 4.7 0 0 1 8.5 2.7c0 6.2-8.5 11.1-8.5 11.1z"/></symbol>
+    <symbol id="i-repeat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2.5l3.5 3.5L17 9.5"/><path d="M3.5 11.5V10a4 4 0 0 1 4-4h13"/><path d="M7 21.5L3.5 18 7 14.5"/><path d="M20.5 12.5V14a4 4 0 0 1-4 4h-13"/></symbol>
+    <symbol id="i-window" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2"/><rect x="12" y="12" width="6.5" height="5" rx="1"/></symbol>
+    <symbol id="i-translate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5.5h10"/><path d="M8.5 3.5v2"/><path d="M11.5 5.5c-1 4-4 7-8 8.5"/><path d="M5.5 8.5c1.2 2.4 3.4 4.4 6 5.5"/><path d="M12.5 20.5l4-9.5 4 9.5"/><path d="M14 17.5h5"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="13" height="12" rx="2"/><path d="M15.5 10.5l6-3.5v10l-6-3.5"/></symbol>
+    <symbol id="i-library" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16"/><path d="M8.5 4v16"/><path d="M13 4.5l5 15"/></symbol>
   </svg>
-
 
   <!-- Offline Status Banner -->
   <aside id="offlineBanner" class="offline-banner hidden" role="status" aria-live="polite">
@@ -100,7 +105,7 @@
           </div>
           <div class="brand-text">
             <h1 class="brand-title">LyricWave</h1>
-            <p class="brand-subtitle">Real-Time Animated Lyrics Reel</p>
+            <p class="brand-subtitle">Live lyrics for any song</p>
           </div>
         </div>
 
@@ -109,12 +114,6 @@
           <button id="btnInstallPwa" class="btn-header-tool btn-header-icon hidden" type="button" aria-label="Install LyricWave App" title="Install LyricWave App">
             <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-download"/></svg>
             <span class="btn-label">Install</span>
-          </button>
-
-          <!-- User Account Button -->
-          <button id="btnOpenAuth" class="btn-header-tool btn-header-icon" type="button" aria-haspopup="dialog" aria-label="User Account" title="Log In / Sign Up">
-            <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-user"/></svg>
-            <span id="userAccountBtnLabel" class="btn-label">Log In</span>
           </button>
 
         </div>
@@ -143,7 +142,6 @@
           <span class="tab-label">Search</span>
         </button>
 
-        <!-- Discover = Charts + News (switched by the Charts | News segmented control inside the panels) -->
         <button id="tabCharts" class="source-tab" role="tab" aria-selected="false" data-tab="charts">
           <span class="tab-icon" aria-hidden="true">
             <svg class="icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="#i-compass"/></svg>
@@ -151,18 +149,9 @@
           <span class="tab-label">Charts</span>
         </button>
 
-        <!-- Kept in the DOM so persisted 'news' state and the Charts | News switch keep working; Discover is the visible nav item -->
-        <button id="tabNews" class="source-tab hidden" role="tab" aria-selected="false" aria-hidden="true" tabindex="-1" data-tab="news">
+        <button id="tabLibrary" class="source-tab" role="tab" aria-selected="false" data-tab="library">
           <span class="tab-icon" aria-hidden="true">
-            <svg class="icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="#i-newspaper"/></svg>
-          </span>
-          <span class="tab-label">News</span>
-        </button>
-
-        <!-- Library is a Discover view too (Top This Week | News | Library); hidden like #tabNews -->
-        <button id="tabLibrary" class="source-tab hidden" role="tab" aria-selected="false" aria-hidden="true" tabindex="-1" data-tab="library">
-          <span class="tab-icon" aria-hidden="true">
-            <svg class="icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="#i-music"/></svg>
+            <svg class="icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="#i-library"/></svg>
           </span>
           <span class="tab-label">Library</span>
         </button>
@@ -174,9 +163,6 @@
           <span class="tab-label">Connect</span>
         </button>
       </nav>
-
-
-      <!-- Desktop Sidebar: Recently Identified Tracks List -->
     </header>
 
     <!-- Main Content Area / Right Pane -->
@@ -187,7 +173,7 @@
         <div class="first-run-icon" aria-hidden="true"><svg class="icon icon--lg" width="28" height="28" aria-hidden="true" focusable="false"><use href="#i-sparkles"/></svg></div>
         <div class="first-run-body">
           <strong>Welcome to LyricWave</strong>
-          <p>Pick a source below. Lyrics running early or late? Nudge them with <strong>−0.1s / +0.1s</strong>.</p>
+          <p>Play a song near this device and tap <strong>Listen</strong>, or search for it. Lyrics off? Tap the line you hear.</p>
         </div>
         <button id="btnDismissFirstRun" class="btn-dismiss-first-run" type="button" aria-label="Dismiss first-run hint"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button>
       </div>
@@ -202,14 +188,6 @@
           <div id="devClientIdStatus" class="dev-status-row">Checking Client ID...</div>
           <div id="devRedirectStatus" class="dev-status-row">Checking Redirect URI...</div>
           <p class="dev-hint">Setup guides and instructions are located in <code>README.md</code> and <code>SPOTIFY_SETUP.md</code>.</p>
-          <div style="margin-top:0.4rem;">
-            <a href="test-recognition.html?dev=1" target="_blank" rel="noopener" class="btn btn-sm btn-outline-debug" style="text-decoration:none; display:inline-flex; align-items:center; gap:0.35rem;">
-              <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-mic"/></svg>
-              <span>Acoustic Recognition Testbed</span>
-              <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-external-link"/></svg>
-            </a>
-          </div>
-          
           <!-- Developer Mode Live Position Debug Panel -->
           <div class="dev-debug-section" style="margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px dashed rgba(255,255,255,0.15);">
             <div style="font-weight: 600; font-size: 0.72rem; color: #38bdf8; margin-bottom: 0.35rem; text-transform: uppercase;">Spotify Clock Tracker (Live)</div>
@@ -265,7 +243,7 @@
 
           <h2 id="micStatusTitle" class="mic-title">Tap to Listen</h2>
           <p id="micStatusSubtitle" class="mic-desc" aria-live="polite">
-            Identifies any song playing from nearby speakers, radio, TV, or vinyl.
+            Identifies any song playing from speakers, radio or TV near you.
           </p>
 
           <!-- 10-Second Live Countdown Badge (Shown when recording) -->
@@ -288,10 +266,19 @@
 
           <!-- Subtle Privacy Disclosure -->
           <div class="mic-privacy-footnote">
-            <span><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-lock"/></svg> Audio is analyzed in-memory and never stored.</span>
+            <span><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-lock"/></svg> Audio is never stored.</span>
             <button id="btnShowMicConsent" class="btn-text-link" type="button">Privacy details</button>
           </div>
         </div>
+        <section id="sidebarRecentSection" class="sidebar-recent-section phone-recent hidden" aria-label="Recent songs">
+          <div class="sidebar-recent-header">
+            <span class="sidebar-recent-title">Recent songs</span>
+            <button id="btnClearRecent" class="btn-text-link" type="button">Clear</button>
+          </div>
+          <div id="recentSongsList" class="recent-songs-list">
+            <p class="recent-empty-hint">Songs you play will appear here.</p>
+          </div>
+        </section>
       </section>
 
       <!-- Phone Panel (Android app only): follow Spotify / YouTube Music / Apple Music etc. -->
@@ -359,16 +346,6 @@
           <button id="btnPhoneNowOpen" class="btn btn-sm btn-ghost" type="button">Open lyrics</button>
         </section>
 
-        <!-- Recently identified songs: moved here from the header so phones can see them -->
-        <section id="sidebarRecentSection" class="sidebar-recent-section phone-recent" aria-label="Recently Identified Songs">
-          <div class="sidebar-recent-header">
-            <span class="sidebar-recent-title">Recently Identified</span>
-            <button id="btnClearRecent" class="btn-text-link" type="button">Clear</button>
-          </div>
-          <div id="recentSongsList" class="recent-songs-list">
-            <p class="recent-empty-hint">Identified songs will appear here.</p>
-          </div>
-        </section>
       </section>
 
       <!-- 2. Manual Search Panel -->
@@ -376,40 +353,44 @@
         <div class="search-box-wrap">
           <div class="search-input-row">
             <svg class="search-icon icon" width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-search"/></svg>
-            <input id="searchInput" class="search-input" type="search" placeholder="Search by song title or artist..." autocomplete="off" aria-label="Search song title or artist">
+            <input id="searchInput" class="search-input" type="search" placeholder="Song title or artist" autocomplete="off" aria-label="Search song title or artist">
             <button id="btnClearSearch" class="btn-clear-search hidden" type="button" aria-label="Clear search"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button>
           </div>
         </div>
 
+        <section id="searchRecent" class="search-recent hidden" aria-label="Recent searches">
+          <div class="sidebar-recent-header">
+            <span class="sidebar-recent-title">Recent searches</span>
+            <button id="btnClearSearchRecent" class="btn-text-link" type="button">Clear</button>
+          </div>
+          <div id="searchRecentChips" class="search-recent-chips"></div>
+        </section>
+
         <div id="searchResults" class="search-results-list" aria-live="polite">
           <div class="search-prompt">
             <span class="search-prompt-icon" aria-hidden="true"><svg class="icon icon--lg" width="28" height="28" aria-hidden="true" focusable="false"><use href="#i-search"/></svg></span>
-            <p>Type any song name above to find synced lyrics directly on LRCLIB.</p>
+            <p>Search for a song to see its lyrics.</p>
           </div>
         </div>
       </section>
 
-      <!-- 3. Discover Panel A: Trending Charts (Discover = Charts | News) -->
-      <section id="panelCharts" class="tab-panel hidden" aria-label="Discover: Top Charts">
+      <!-- 3. Charts -->
+      <section id="panelCharts" class="tab-panel hidden" aria-label="Charts">
         <div class="charts-hero-card">
-          <h2 class="sr-only">LyricWave Charts</h2>
           <div class="discover-bar">
-            <div class="segmented" role="tablist" aria-label="Discover sections" data-segmented="discover">
-              <button class="segmented-btn active" type="button" role="tab" aria-selected="true" aria-controls="panelCharts" data-discover="charts">Top This Week</button>
-              <button class="segmented-btn" type="button" role="tab" aria-selected="false" aria-controls="panelNews" data-discover="news">News</button>
-              <button class="segmented-btn" type="button" role="tab" aria-selected="false" aria-controls="panelLibrary" data-discover="library">Library</button>
+            <div class="panel-heading">
+              <h2 class="panel-title">Charts</h2>
+              <p id="chartsSubtitle" class="charts-subtitle">Most played songs right now</p>
             </div>
             <div class="discover-actions">
-              <span class="discover-updated" id="chartsUpdatedTag">Live Today</span>
-              <button id="btnRefreshCharts" class="btn-refresh-charts btn-icon-round" type="button" aria-label="Refresh Charts" title="Refresh Trending Charts">
+              <label class="sr-only" for="chartCountry">Chart country</label>
+              <select id="chartCountry" class="set-select chart-country"></select>
+              <button id="btnRefreshCharts" class="btn-refresh-charts btn-icon-round" type="button" aria-label="Refresh Charts" title="Refresh">
                 <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg>
                 <span class="btn-label">Refresh</span>
               </button>
             </div>
           </div>
-          <p class="charts-subtitle">The most played songs right now. Tap a track for synced lyrics.</p>
-          <a class="charts-genius-link" href="https://genius.com/#top-songs" target="_blank" rel="noopener noreferrer">View full charts on Genius</a>
-
           <!-- Genre filter chips (horizontal scroller) -->
           <div class="chip-scroller">
             <div class="chip-row charts-genre-bar" role="group" aria-label="Chart genres">
@@ -428,69 +409,28 @@
         <div id="chartsListContainer" class="charts-list-wrap" aria-live="polite">
           <div class="charts-loading-state" role="status">
             <div class="spinner" aria-hidden="true"></div>
-            <p>Loading hot chart songs...</p>
+            <p>Loading charts…</p>
           </div>
         </div>
       </section>
 
-      <!-- 4. Discover Panel B: Music News -->
-      <section id="panelNews" class="tab-panel hidden" aria-label="Discover: Music News">
-        <div class="news-hero-card">
-          <h2 class="sr-only">Music News &amp; Culture</h2>
-          <div class="discover-bar">
-            <div class="segmented" role="tablist" aria-label="Discover sections" data-segmented="discover">
-              <button class="segmented-btn" type="button" role="tab" aria-selected="false" aria-controls="panelCharts" data-discover="charts">Top This Week</button>
-              <button class="segmented-btn active" type="button" role="tab" aria-selected="true" aria-controls="panelNews" data-discover="news">News</button>
-              <button class="segmented-btn" type="button" role="tab" aria-selected="false" aria-controls="panelLibrary" data-discover="library">Library</button>
-            </div>
-            <div class="discover-actions">
-              <span class="discover-updated" id="newsUpdatedTag">Live Today</span>
-              <button id="btnRefreshNews" class="btn-refresh-charts btn-icon-round" type="button" aria-label="Refresh News" title="Refresh Music News">
-                <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg>
-                <span class="btn-label">Refresh</span>
-              </button>
-            </div>
-          </div>
-          <p class="charts-subtitle">Latest headlines from Rolling Stone &amp; NME.</p>
-
-          <!-- News source filter chips (horizontal scroller) -->
-          <div class="chip-scroller">
-            <div class="chip-row charts-genre-bar" role="group" aria-label="News sources">
-              <button class="news-filter-pill chip active" type="button" aria-pressed="true" data-source="all">All Stories</button>
-              <button class="news-filter-pill chip" type="button" aria-pressed="false" data-source="nme">NME</button>
-              <button class="news-filter-pill chip" type="button" aria-pressed="false" data-source="rolling-stone">Rolling Stone</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- News Articles List Container -->
-        <div id="newsListContainer" class="news-list-wrap" aria-live="polite">
-          <div class="charts-loading-state" role="status">
-            <div class="spinner" aria-hidden="true"></div>
-            <p>Loading fresh music headlines...</p>
-          </div>
-        </div>
-      </section>
-
-      <!-- 4b. Discover Panel C: Library (open track collector: songs and artists matched to MusicBrainz) -->
-      <section id="panelLibrary" class="tab-panel hidden" aria-label="Discover: Your Library">
+      <!-- 4. Library -->
+      <section id="panelLibrary" class="tab-panel hidden" aria-label="Library">
         <div class="charts-hero-card">
-          <h2 class="sr-only">Your Library</h2>
           <div class="discover-bar">
-            <div class="segmented" role="tablist" aria-label="Discover sections" data-segmented="discover">
-              <button class="segmented-btn" type="button" role="tab" aria-selected="false" aria-controls="panelCharts" data-discover="charts">Top This Week</button>
-              <button class="segmented-btn" type="button" role="tab" aria-selected="false" aria-controls="panelNews" data-discover="news">News</button>
-              <button class="segmented-btn active" type="button" role="tab" aria-selected="true" aria-controls="panelLibrary" data-discover="library">Library</button>
+            <div class="panel-heading">
+              <h2 class="panel-title">Library</h2>
+              <p id="librarySubtitle" class="charts-subtitle">Every song you play, saved on this device.</p>
             </div>
             <div class="discover-actions">
               <span class="discover-updated" id="libraryCountTag">0 songs</span>
             </div>
           </div>
-          <p id="librarySubtitle" class="charts-subtitle">Every song you play, matched to open music data. Tap a song for synced lyrics.</p>
 
           <div class="library-toolbar">
             <div class="chip-row library-mode-bar" role="group" aria-label="Library view">
               <button class="chip active" type="button" aria-pressed="true" data-library-mode="songs">Songs</button>
+              <button class="chip" type="button" aria-pressed="false" data-library-mode="favorites">Favourites</button>
               <button class="chip" type="button" aria-pressed="false" data-library-mode="artists">Artists</button>
               <button class="chip" type="button" aria-pressed="false" data-library-mode="free">Free music</button>
               <button class="chip" type="button" aria-pressed="false" data-library-mode="playlists">Playlists</button>
@@ -502,15 +442,18 @@
 
         <div id="libraryListContainer" class="charts-list-wrap library-list-wrap" aria-live="polite"></div>
 
-        <p class="library-credits">
-          Song and artist details from <a href="https://musicbrainz.org/" target="_blank" rel="noopener noreferrer">MusicBrainz</a> and
-          <a href="https://www.wikidata.org/" target="_blank" rel="noopener noreferrer">Wikidata</a> (CC0). Cover art via the
-          <a href="https://coverartarchive.org/" target="_blank" rel="noopener noreferrer">Cover Art Archive</a>; images belong to their owners.
-          Artist photos from <a href="https://commons.wikimedia.org/" target="_blank" rel="noopener noreferrer">Wikimedia Commons</a>, credited under each file's license.
-          Similar artists from <a href="https://listenbrainz.org/" target="_blank" rel="noopener noreferrer">ListenBrainz</a> (CC0).
-          Free music via <a href="https://openverse.org/" target="_blank" rel="noopener noreferrer">Openverse</a>, under each song's own license.
-          Your library stays on this device.
+        <details class="library-about">
+          <summary>About this data</summary>
+          <p class="library-credits">
+            Song and artist details from <a href="https://musicbrainz.org/" target="_blank" rel="noopener noreferrer">MusicBrainz</a> and
+            <a href="https://www.wikidata.org/" target="_blank" rel="noopener noreferrer">Wikidata</a> (CC0). Cover art via the
+            <a href="https://coverartarchive.org/" target="_blank" rel="noopener noreferrer">Cover Art Archive</a>; images belong to their owners.
+            Artist photos from <a href="https://commons.wikimedia.org/" target="_blank" rel="noopener noreferrer">Wikimedia Commons</a>, credited under each file's license.
+            Similar artists from <a href="https://listenbrainz.org/" target="_blank" rel="noopener noreferrer">ListenBrainz</a> (CC0).
+            Free music via <a href="https://openverse.org/" target="_blank" rel="noopener noreferrer">Openverse</a>, under each song's own license.
+            Your library stays on this device.
         </p>
+        </details>
       </section>
 
       <!-- 5. Connect Panel: Internal Segmented Switcher for Connected Accounts (Last.fm & Spotify) -->
@@ -540,12 +483,12 @@
               <input id="lastfmUserInput" class="lastfm-input" type="text" placeholder="Last.fm username" autocomplete="username" autocapitalize="none" aria-label="Last.fm username">
               <button id="btnConnectLastfm" class="btn btn-primary btn-block" type="submit">Connect</button>
             </form>
-            <p class="account-note">Username only, no password. Timing is approximate.</p>
+            <p class="account-note">Username only, no password. Last.fm does not share the exact position, so tap the line you hear to line the lyrics up.</p>
 
             <div id="lastfmStatusInfo" class="lastfm-status-box hidden">
               <div class="status-pill">
                 <span id="lastfmStatusDot" class="status-dot"></span>
-                <span id="lastfmStatusMsg">Polling scrobbles every 4s...</span>
+                <span id="lastfmStatusMsg">Following your scrobbles</span>
               </div>
               <button id="btnDisconnectLastfm" class="btn btn-sm btn-ghost" type="button" aria-label="Stop tracking Last.fm">Stop</button>
             </div>
@@ -577,11 +520,11 @@
               <img id="userAvatar" class="avatar hidden" src="" alt="Spotify profile">
               <div id="avatarFallback" class="avatar-fallback" aria-hidden="true">U</div>
               <div class="profile-info">
-                <span class="profile-label">Authorized Account</span>
+                <span class="profile-label">Connected account</span>
                 <div id="userName" class="profile-name">Spotify User</div>
                 <div class="status-pill">
                   <span class="status-dot"></span>
-                  <span>Active Live Tracking</span>
+                  <span>Following your playback</span>
                 </div>
               </div>
               <button id="btnLogoutSpotify" class="btn btn-sm btn-ghost" type="button" title="Disconnect account">
@@ -623,7 +566,17 @@
 
     <!-- Hero: the OLED lyric reel -->
     <div class="stage-hero">
-      <div id="reelContainer" class="reel-container" data-anim="pulse" aria-label="OLED Lyrics Reel">
+      <!-- Tap the line you're hearing banner -->
+      <div id="tapLineBanner" class="tap-line-banner stage-tip hidden" role="note">
+        <span class="tap-line-icon" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-pointer"/></svg></span>
+        <span id="tapLineText" class="tap-line-text">Tap the line you hear to sync the lyrics.</span>
+        <a id="tapLineLink" class="btn btn-sm btn-ghost hidden" target="_blank" rel="noopener noreferrer">Play on YouTube</a>
+        <button id="btnDismissTapBanner" class="btn-dismiss-tap" type="button" aria-label="Dismiss banner"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button>
+      </div>
+
+      <!-- Lyrics viewport -->
+
+      <div id="reelContainer" class="reel-container" data-anim="pulse" aria-label="Current lyric">
         <!-- Fullscreen-only neon laser line around the screen edge -->
         <div class="fs-laser" aria-hidden="true"></div>
         <button id="btnReelExitFs" class="reel-fs-exit hidden" type="button" aria-label="Exit fullscreen"><svg class="icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button>
@@ -641,7 +594,7 @@
           <div class="reel-box-anchor">
             <div id="reelLineBox" class="reel-line-box">
               <div id="reelLineText" class="reel-line-text">
-                <span class="reel-placeholder-text">♫ Waiting for music...</span>
+                <span class="reel-placeholder-text">♪</span>
               </div>
               <div id="reelLineTranslation" class="reel-line-translation hidden" aria-live="off"></div>
             </div>
@@ -667,14 +620,14 @@
       </div>
 
       <div class="dock-row" role="group" aria-label="Playback controls">
-        <button id="btnNudgeMinus" class="dock-btn dock-nudge" type="button" aria-label="Nudge lyrics earlier 0.1 seconds" title="Lyrics earlier (&minus;0.1s) [&darr;]">&minus;0.1s</button>
+        <button id="btnFavorite" class="dock-btn dock-fav" type="button" aria-pressed="false" aria-label="Add to favourites" title="Favourite (L)"><svg class="icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="#i-heart"/></svg></button>
         <button id="btnSeekBack" class="dock-btn" type="button" aria-label="Rewind 5 seconds" title="Rewind 5 seconds"><svg class="icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="#i-rewind-5"/></svg></button>
         <button id="btnPlayPause" class="dock-btn dock-btn--primary" type="button" aria-label="Pause" title="Play / Pause (Space)">
           <svg id="iconPlay" class="icon hidden" width="24" height="24" aria-hidden="true" focusable="false"><use href="#i-play"/></svg>
           <svg id="iconPause" class="icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="#i-pause"/></svg>
         </button>
         <button id="btnSeekForward" class="dock-btn" type="button" aria-label="Forward 5 seconds" title="Forward 5 seconds"><svg class="icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="#i-forward-5"/></svg></button>
-        <button id="btnNudgePlus" class="dock-btn dock-nudge" type="button" aria-label="Nudge lyrics later 0.1 seconds" title="Lyrics later (+0.1s) [&uarr;]">+0.1s</button>
+        <button id="btnDockShare" class="dock-btn" type="button" aria-label="Share this song" title="Share this song"><svg class="icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="#i-share"/></svg></button>
         <button id="btnMoreSheet" class="dock-btn dock-more" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="moreSheet" aria-label="More options" title="More options"><svg class="icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="#i-more-horizontal"/></svg></button>
       </div>
     </div>
@@ -689,21 +642,24 @@
           </span>
         </div>
         <div class="lyrics-topbar-controls">
+          <button id="btnToggleTranslation" class="btn-toggle-rom off" type="button" aria-pressed="false" title="Show a translation under each line">
+            <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-translate"/></svg>
+            <span id="translationToggleText" class="rom-text">Translate</span>
+          </button>
           <button id="btnToggleRomanize" class="btn-toggle-rom active" type="button" aria-label="Toggle Romanization" title="Convert non-Latin lyrics to English letters">
             <span class="rom-badge-pill">Aa</span>
-            <span id="romToggleText" class="rom-text">Romanize: On</span>
+            <span id="romToggleText" class="rom-text">Romanized</span>
           </button>
         </div>
       </div>
 
-      <!-- Tap the line you're hearing banner -->
-      <div id="tapLineBanner" class="tap-line-banner hidden" role="note">
-        <span class="tap-line-icon" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-pointer"/></svg></span>
-        <span class="tap-line-text">Tap the line you're hearing right now to lock lyric sync!</span>
-        <button id="btnDismissTapBanner" class="btn-dismiss-tap" type="button" aria-label="Dismiss banner"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button>
+      <!-- Loop a part: pick the first and last line, then it repeats -->
+      <div id="loopBanner" class="tap-line-banner loop-banner hidden" role="status">
+        <span class="tap-line-icon" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-repeat"/></svg></span>
+        <span id="loopBannerText" class="tap-line-text"></span>
+        <button id="btnLoopStop" class="btn btn-sm btn-ghost" type="button">Stop</button>
       </div>
 
-      <!-- Lyrics viewport -->
       <div id="lyricsViewport" class="lyrics-viewport" tabindex="0" role="region" aria-label="Song Lyrics">
         <div id="lyricsContent" class="lyrics-content"></div>
       </div>
@@ -768,142 +724,96 @@
           </button>
         </section>
 
-        <section class="sheet-section" aria-labelledby="sheetThemeTitle">
-          <h3 id="sheetThemeTitle" class="sheet-section-title">Theme</h3>
-          <div class="theme-grid" role="radiogroup" aria-labelledby="sheetThemeTitle">
-            <button type="button" role="radio" aria-checked="true" class="theme-swatch-card active" data-theme-card="indigo" aria-label="Lime Ripple Wrapped 2026">
-              <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
-              <span class="theme-swatch-meta">
-                <span class="theme-swatch-name">Lime Ripple</span>
-                <span class="theme-swatch-desc">Wrapped '26 indigo + lime</span>
-              </span>
-              <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
-            </button>
-            <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="coral-prism" aria-label="Coral Prism Wrapped 2026">
-              <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
-              <span class="theme-swatch-meta">
-                <span class="theme-swatch-name">Coral Prism</span>
-                <span class="theme-swatch-desc">Wrapped '26 coral + aqua</span>
-              </span>
-              <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
-            </button>
-            <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="neon-contour" aria-label="Neon Contour Wrapped 2026">
-              <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
-              <span class="theme-swatch-meta">
-                <span class="theme-swatch-name">Neon Contour</span>
-                <span class="theme-swatch-desc">Wrapped '26 green + sky</span>
-              </span>
-              <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
-            </button>
-            <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="adaptive" aria-label="Adaptive">
-              <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
-              <span class="theme-swatch-meta">
-                <span class="theme-swatch-name">Adaptive</span>
-                <span class="theme-swatch-desc">Matches the album art</span>
-              </span>
-              <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
-            </button>
-            <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="aurora" aria-label="Aurora">
-              <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
-              <span class="theme-swatch-meta">
-                <span class="theme-swatch-name">Aurora</span>
-              </span>
-              <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
-            </button>
-            <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="vinyl" aria-label="Vinyl">
-              <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
-              <span class="theme-swatch-meta">
-                <span class="theme-swatch-name">Vinyl</span>
-              </span>
-              <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
-            </button>
-            <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="paper" aria-label="Paper">
-              <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
-              <span class="theme-swatch-meta">
-                <span class="theme-swatch-name">Paper</span>
-              </span>
-              <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
-            </button>
-            <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="neon" aria-label="Neon">
-              <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
-              <span class="theme-swatch-meta">
-                <span class="theme-swatch-name">Neon</span>
-              </span>
-              <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
-            </button>
-            <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="pixel" aria-label="Pixel">
-              <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
-              <span class="theme-swatch-meta">
-                <span class="theme-swatch-name">Pixel</span>
-              </span>
-              <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
-            </button>
-            <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="minimal" aria-label="Minimal">
-              <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
-              <span class="theme-swatch-meta">
-                <span class="theme-swatch-name">Minimal</span>
-              </span>
-              <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
-            </button>
-            <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="sunset" aria-label="Sunset">
-              <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
-              <span class="theme-swatch-meta">
-                <span class="theme-swatch-name">Sunset</span>
-              </span>
-              <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
-            </button>
-            <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="ocean" aria-label="Ocean">
-              <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
-              <span class="theme-swatch-meta">
-                <span class="theme-swatch-name">Ocean</span>
-              </span>
-              <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
-            </button>
-            <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="sakura" aria-label="Sakura">
-              <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
-              <span class="theme-swatch-meta">
-                <span class="theme-swatch-name">Sakura</span>
-              </span>
-              <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
-            </button>
-            <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="mono" aria-label="Mono">
-              <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
-              <span class="theme-swatch-meta">
-                <span class="theme-swatch-name">Mono</span>
-              </span>
-              <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
-            </button>
-            <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="synthwave" aria-label="Synthwave">
-              <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
-              <span class="theme-swatch-meta">
-                <span class="theme-swatch-name">Synthwave</span>
-              </span>
-              <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
-            </button>
-            <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="forest" aria-label="Forest">
-              <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
-              <span class="theme-swatch-meta">
-                <span class="theme-swatch-name">Forest</span>
-              </span>
-              <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
-            </button>
+        <section class="sheet-section" aria-labelledby="sheetTrackTitle">
+          <h3 id="sheetTrackTitle" class="sheet-section-title">This song</h3>
+          <button id="btnShareSong" class="sheet-row" type="button" >
+            <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-share"/></svg>
+            <span class="sheet-row-label">Share song</span>
+            <span class="sheet-row-hint">Send a link that opens these lyrics</span>
+          </button>
+          <button id="btnMakeLyricCard" class="sheet-row" type="button" title="Lyrics card (C)">
+            <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-sparkles"/></svg>
+            <span class="sheet-row-label">Lyrics card or video</span>
+            <span class="sheet-row-hint">Turn a few lines into a picture or short clip</span>
+          </button>
+          <button id="btnEditUserLyrics" class="sheet-row" type="button" >
+            <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-file-text"/></svg>
+            <span class="sheet-row-label">Your lyrics</span>
+            <span class="sheet-row-hint">Add, correct or time the lyrics yourself</span>
+          </button>
+          <div class="sheet-row sheet-row--static sheet-links">
+            <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-external-link"/></svg>
+            <span class="sheet-row-label">Open in</span>
+            <span class="sheet-links-group">
+              <a id="linkYouTube" class="set-btn" target="_blank" rel="noopener noreferrer">YouTube</a>
+              <a id="linkSpotify" class="set-btn" target="_blank" rel="noopener noreferrer">Spotify</a>
+            </span>
           </div>
         </section>
 
-        <section class="sheet-section" aria-labelledby="sheetAnimTitle">
-          <h3 id="sheetAnimTitle" class="sheet-section-title">Lyric animation</h3>
-          <div class="anim-style-options" role="radiogroup" aria-labelledby="sheetAnimTitle">
+        <section class="sheet-section" aria-labelledby="sheetSyncTitle">
+          <h3 id="sheetSyncTitle" class="sheet-section-title">Sync</h3>
+          <div class="sheet-row sheet-row--static">
+            <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-timer"/></svg>
+            <span class="sheet-row-label">Lyrics timing</span>
+            <span id="onStageOffsetLabel" class="sheet-row-value" aria-live="polite">0.0s</span>
+          </div>
+          <div class="set-stepper sheet-stepper">
+            <button id="btnNudgeMinus" class="set-btn" type="button" aria-label="Show lyrics 0.1 seconds later">−0.1s</button>
+            <button id="btnNudgeReset" class="set-btn" type="button" aria-label="Reset lyrics timing">Reset</button>
+            <button id="btnNudgePlus" class="set-btn" type="button" aria-label="Show lyrics 0.1 seconds earlier">+0.1s</button>
+          </div>
+          <p class="sheet-hint">Lyrics late? Tap +. Lyrics early? Tap −. Or just tap the line you hear.</p>
+          <button id="btnResync" class="sheet-row btn-resync hidden" type="button" aria-label="Re-sync room audio" title="Re-sync room audio (detect song or correct drift)">
+            <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg>
+            <span class="sheet-row-label btn-resync-label">Re-sync</span>
+          </button>
+          <button id="btnListenAgain" class="sheet-row" type="button" aria-label="Listen again with microphone" title="Listen again">
+            <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-mic"/></svg>
+            <span class="sheet-row-label">Listen again</span>
+          </button>
+          <button id="btnToggleAutoRelisten" class="sheet-row hidden" type="button" aria-label="Toggle auto re-listen every 2 minutes" title="Auto re-listen every 2 minutes to check for song change">
+            <span id="autoRelistenDot" class="status-dot paused" aria-hidden="true"></span>
+            <span class="sheet-row-label">Auto re-listen</span>
+            <strong id="autoRelistenLabel" class="sheet-row-value">Off</strong>
+          </button>
+        </section>
+
+        <section class="sheet-section" aria-labelledby="sheetDisplayTitle">
+          <h3 id="sheetDisplayTitle" class="sheet-section-title">View</h3>
+          <button id="btnFullscreen" class="sheet-row" type="button" aria-label="Toggle fullscreen mode" title="Fullscreen (F)">
+            <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-maximize"/></svg>
+            <span id="fsLabel" class="sheet-row-label">Fullscreen</span>
+          </button>
+          <button id="btnMiniWindow" class="sheet-row hidden" type="button" >
+            <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-window"/></svg>
+            <span class="sheet-row-label">Floating lyrics</span>
+            <span class="sheet-row-hint">Keep the lyrics on top of other windows</span>
+          </button>
+          <button id="btnLoopPart" class="sheet-row" type="button" >
+            <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-repeat"/></svg>
+            <span class="sheet-row-label">Repeat a part</span>
+            <span class="sheet-row-hint">Practise a verse or chorus on a loop</span>
+          </button>
+          <details class="sheet-more" id="sheetAnimDetails">
+            <summary class="sheet-row">
+              <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-wave"/></svg>
+              <span class="sheet-row-label">Lyric animation</span>
+              <svg class="icon icon--sm sheet-row-chevron" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-chevron-down"/></svg>
+            </summary>
+            <div class="sheet-more-body">
+          <div class="anim-style-options" role="radiogroup" aria-label="Lyric animation">
             <button type="button" role="radio" aria-checked="true" class="anim-style-btn active" data-anim-style="pulse">
               <span class="anim-style-name">Pulse</span>
               <span class="anim-style-desc">Moves with the beat</span>
             </button>
-            <button type="button" role="radio" aria-checked="false" class="anim-style-btn" data-anim-style="reveal">
-              <span class="anim-style-name">Reveal</span>
-              <span class="anim-style-desc">Word by word</span>
-            </button>
             <button type="button" role="radio" aria-checked="false" class="anim-style-btn" data-anim-style="karaoke">
               <span class="anim-style-name">Karaoke</span>
               <span class="anim-style-desc">Smooth word fill</span>
+            </button>
+            <button type="button" role="radio" aria-checked="false" class="anim-style-btn" data-anim-style="reveal">
+              <span class="anim-style-name">Reveal</span>
+              <span class="anim-style-desc">Word by word</span>
             </button>
             <button type="button" role="radio" aria-checked="false" class="anim-style-btn" data-anim-style="kinetic">
               <span class="anim-style-name">Kinetic</span>
@@ -912,6 +822,10 @@
             <button type="button" role="radio" aria-checked="false" class="anim-style-btn" data-anim-style="typewriter">
               <span class="anim-style-name">Typewriter</span>
               <span class="anim-style-desc">Typed out live</span>
+            </button>
+            <button type="button" role="radio" aria-checked="false" class="anim-style-btn" data-anim-style="minimal">
+              <span class="anim-style-name">Minimal</span>
+              <span class="anim-style-desc">Static highlight</span>
             </button>
             <button type="button" role="radio" aria-checked="false" class="anim-style-btn" data-anim-style="blur">
               <span class="anim-style-name">Focus</span>
@@ -929,12 +843,7 @@
               <span class="anim-style-name">Flip</span>
               <span class="anim-style-desc">3D flip in</span>
             </button>
-            <button type="button" role="radio" aria-checked="false" class="anim-style-btn" data-anim-style="minimal">
-              <span class="anim-style-name">Minimal</span>
-              <span class="anim-style-desc">Static highlight</span>
-            </button>
           </div>
-
           <div class="sheet-row sheet-row--static" id="beatSyncRow">
             <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-wave"/></svg>
             <span class="sheet-row-label">Beat sync</span>
@@ -946,32 +855,37 @@
             <span class="sheet-row-label">Enable audio mode</span>
             <span class="sheet-row-hint">Listens to the music playing on this phone. Nothing is recorded or stored.</span>
           </button>
-        </section>
-
-        <section class="sheet-section" aria-labelledby="sheetTextTitle">
-          <h3 id="sheetTextTitle" class="sheet-section-title">Lyric text</h3>
+            </div>
+          </details>
+          <details class="sheet-more" id="sheetTextDetails">
+            <summary class="sheet-row">
+              <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-palette"/></svg>
+              <span class="sheet-row-label">Font and colour</span>
+              <svg class="icon icon--sm sheet-row-chevron" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-chevron-down"/></svg>
+            </summary>
+            <div class="sheet-more-body">
           <div class="lyric-font-options" role="radiogroup" aria-label="Lyric font">
             <button type="button" role="radio" aria-checked="true" class="lyric-font-btn active" data-lyric-font="default" style="font-family:inherit">
               <span class="lyric-font-name">Theme</span>
               <span class="lyric-font-desc">Default</span>
             </button>
-            <button type="button" role="radio" aria-checked="false" class="lyric-font-btn" data-lyric-font="serif" style="font-family:"Playfair Display", Georgia, serif">
+            <button type="button" role="radio" aria-checked="false" class="lyric-font-btn" data-lyric-font="serif" style="font-family:'Playfair Display', Georgia, serif">
               <span class="lyric-font-name">Serif</span>
               <span class="lyric-font-desc">Elegant</span>
             </button>
-            <button type="button" role="radio" aria-checked="false" class="lyric-font-btn" data-lyric-font="modern" style="font-family:"Inter", system-ui, sans-serif">
+            <button type="button" role="radio" aria-checked="false" class="lyric-font-btn" data-lyric-font="modern" style="font-family:'Inter', system-ui, sans-serif">
               <span class="lyric-font-name">Modern</span>
               <span class="lyric-font-desc">Clean</span>
             </button>
-            <button type="button" role="radio" aria-checked="false" class="lyric-font-btn" data-lyric-font="mono" style="font-family:"JetBrains Mono", ui-monospace, monospace">
+            <button type="button" role="radio" aria-checked="false" class="lyric-font-btn" data-lyric-font="mono" style="font-family:'JetBrains Mono', ui-monospace, monospace">
               <span class="lyric-font-name">Mono</span>
               <span class="lyric-font-desc">Typewriter</span>
             </button>
-            <button type="button" role="radio" aria-checked="false" class="lyric-font-btn" data-lyric-font="bold" style="font-family:"Anton", Impact, sans-serif">
+            <button type="button" role="radio" aria-checked="false" class="lyric-font-btn" data-lyric-font="bold" style="font-family:'Anton', Impact, sans-serif">
               <span class="lyric-font-name">Bold</span>
               <span class="lyric-font-desc">Poster</span>
             </button>
-            <button type="button" role="radio" aria-checked="false" class="lyric-font-btn" data-lyric-font="soft" style="font-family:"Fraunces", Georgia, serif">
+            <button type="button" role="radio" aria-checked="false" class="lyric-font-btn" data-lyric-font="soft" style="font-family:'Fraunces', Georgia, serif">
               <span class="lyric-font-name">Soft</span>
               <span class="lyric-font-desc">Warm</span>
             </button>
@@ -985,82 +899,18 @@
             <button type="button" role="radio" aria-checked="false" aria-label="Green" title="Green" class="lyric-color-btn" data-lyric-color="green" style="--swatch:#4ade80"></button>
             <button type="button" role="radio" aria-checked="false" aria-label="Violet" title="Violet" class="lyric-color-btn" data-lyric-color="violet" style="--swatch:#a78bfa"></button>
           </div>
-        </section>
-
-        <section class="sheet-section" aria-labelledby="sheetDisplayTitle">
-          <h3 id="sheetDisplayTitle" class="sheet-section-title">Display</h3>
+            </div>
+          </details>
           <button id="btnToggleWordMode" class="sheet-row sheet-toggle active" type="button" aria-pressed="true" aria-label="Toggle word-by-word reveal" title="Toggle word-by-word reveal">
             <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-sparkles"/></svg>
             <span class="sheet-row-label">Word reveal</span>
             <span id="wordModeValue" class="sheet-row-value">On</span>
           </button>
-          <button id="btnFullscreen" class="sheet-row" type="button" aria-label="Toggle fullscreen mode" title="Fullscreen (F)">
-            <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-maximize"/></svg>
-            <span id="fsLabel" class="sheet-row-label">Fullscreen</span>
+          <button id="btnMoreTheme" class="sheet-row" type="button" >
+            <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-palette"/></svg>
+            <span class="sheet-row-label">Theme</span>
+            <span class="sheet-row-hint">Colours for the whole app</span>
           </button>
-        </section>
-
-        <section class="sheet-section" aria-labelledby="sheetTrackTitle">
-          <h3 id="sheetTrackTitle" class="sheet-section-title">This song</h3>
-          <button id="btnShareSong" class="sheet-row" type="button" aria-label="Share song link" title="Copy a link to this song">
-            <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-share"/></svg>
-            <span class="sheet-row-label">Share</span>
-          </button>
-          <button id="btnMakeLyricCard" class="sheet-row" type="button" aria-label="Make a lyrics card" title="Make a lyrics card (C)">
-            <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-sparkles"/></svg>
-            <span class="sheet-row-label">Lyrics card</span>
-            <span class="sheet-row-hint">Turn a line into an image to share</span>
-          </button>
-          <button id="btnEditUserLyrics" class="sheet-row" type="button" aria-label="Add or edit your lyrics for this song" title="Add your lyrics">
-            <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-file-text"/></svg>
-            <span class="sheet-row-label">Your lyrics</span>
-            <span class="sheet-row-hint">Add lyrics you have the rights to</span>
-          </button>
-          <button id="btnResync" class="sheet-row btn-resync hidden" type="button" aria-label="Re-sync room audio" title="Re-sync room audio (detect song or correct drift)">
-            <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-refresh"/></svg>
-            <span class="sheet-row-label btn-resync-label">Re-sync</span>
-          </button>
-          <button id="btnListenAgain" class="sheet-row" type="button" aria-label="Listen again with microphone" title="Listen again">
-            <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-mic"/></svg>
-            <span class="sheet-row-label">Listen again</span>
-          </button>
-          <button id="btnToggleAutoRelisten" class="sheet-row hidden" type="button" aria-label="Toggle auto re-listen every 2 minutes" title="Auto re-listen every 2 minutes to check for song change">
-            <span id="autoRelistenDot" class="status-dot paused" aria-hidden="true"></span>
-            <span class="sheet-row-label">Auto re-listen</span>
-            <strong id="autoRelistenLabel" class="sheet-row-value">Off</strong>
-          </button>
-        </section>
-
-        <section class="sheet-section" aria-labelledby="sheetSyncTitle">
-          <h3 id="sheetSyncTitle" class="sheet-section-title">Sync</h3>
-          <button id="btnNudgeReset" class="sheet-row" type="button" aria-label="Reset sync offset" title="Reset sync offset">
-            <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-timer"/></svg>
-            <span class="sheet-row-label">Sync offset (tap to reset)</span>
-            <span id="onStageOffsetLabel" class="sheet-row-value">0.0s</span>
-          </button>
-          <button id="btnToggleOffset" class="sheet-row" type="button" aria-expanded="false" aria-controls="offsetDrawer" aria-label="Toggle latency calibration drawer" title="Adjust latency offset">
-            <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-sliders"/></svg>
-            <span class="sheet-row-label">Fine-tune sync</span>
-            <svg class="icon icon--sm sheet-row-chevron" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-chevron-down"/></svg>
-          </button>
-
-          <!-- Latency calibration drawer -->
-          <div id="offsetDrawer" class="offset-drawer hidden">
-            <div class="offset-header">
-              <span class="offset-title">Latency Calibration</span>
-              <span class="offset-help">Adjust if lyrics lead or lag behind what you hear</span>
-            </div>
-            <div class="offset-controls-row">
-              <button id="btnOffsetMinus" class="btn-step" type="button" title="Shift earlier (-0.1s)">&minus;0.1s</button>
-              <input id="offsetSlider" type="range" min="-5000" max="5000" step="100" value="0" class="offset-slider" aria-label="Lyric latency offset in milliseconds">
-              <button id="btnOffsetPlus" class="btn-step" type="button" title="Shift later (+0.1s)">+0.1s</button>
-              <button id="btnOffsetReset" class="btn-reset" type="button" title="Reset offset to 0">Reset</button>
-            </div>
-            <div class="offset-readout">
-              <span>Current Offset: <strong id="offsetValueText">+0.0s (0 ms)</strong></span>
-              <span class="offset-hint">(Saved automatically)</span>
-            </div>
-          </div>
         </section>
 
         <section class="sheet-section" aria-labelledby="sheetAppTitle">
@@ -1101,8 +951,8 @@
             <button type="button" class="drawer-nav-item" data-drawer-tab="mic"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-mic"/></svg><span class="drawer-nav-label">Listen</span></button>
             <button type="button" class="drawer-nav-item" data-drawer-tab="search"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-search"/></svg><span class="drawer-nav-label">Search</span></button>
             <button type="button" class="drawer-nav-item" data-drawer-tab="charts"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-compass"/></svg><span class="drawer-nav-label">Charts</span></button>
+            <button type="button" class="drawer-nav-item" data-drawer-tab="library"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-library"/></svg><span class="drawer-nav-label">Library</span></button>
             <button type="button" class="drawer-nav-item" data-drawer-tab="connect"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-link"/></svg><span class="drawer-nav-label">Connect</span></button>
-            <button type="button" class="drawer-nav-item" data-drawer-action="account"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-user"/></svg><span class="drawer-nav-label">Account</span></button>
           </div>
         </nav>
 
@@ -1113,27 +963,11 @@
             <div class="set-block">
               <span class="set-row-label" id="lblThemePicker">Theme</span>
               <div class="theme-swatch-grid" role="radiogroup" aria-labelledby="lblThemePicker">
-                <button type="button" role="radio" aria-checked="true" class="theme-swatch-card active" data-theme-card="indigo" aria-label="Lime Ripple Wrapped 2026">
+                <button type="button" role="radio" aria-checked="true" class="theme-swatch-card active" data-theme-card="indigo" aria-label="Lime Ripple">
                   <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
                   <span class="theme-swatch-meta">
                     <span class="theme-swatch-name">Lime Ripple</span>
-                    <span class="theme-swatch-desc">Wrapped '26 indigo + lime</span>
-                  </span>
-                  <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
-                </button>
-                <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="coral-prism" aria-label="Coral Prism Wrapped 2026">
-                  <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
-                  <span class="theme-swatch-meta">
-                    <span class="theme-swatch-name">Coral Prism</span>
-                    <span class="theme-swatch-desc">Wrapped '26 coral + aqua</span>
-                  </span>
-                  <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
-                </button>
-                <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="neon-contour" aria-label="Neon Contour Wrapped 2026">
-                  <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
-                  <span class="theme-swatch-meta">
-                    <span class="theme-swatch-name">Neon Contour</span>
-                    <span class="theme-swatch-desc">Wrapped '26 green + sky</span>
+                    <span class="theme-swatch-desc">Indigo and lime</span>
                   </span>
                   <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
                 </button>
@@ -1152,13 +986,6 @@
                   </span>
                   <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
                 </button>
-                <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="vinyl" aria-label="Vinyl">
-                  <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
-                  <span class="theme-swatch-meta">
-                    <span class="theme-swatch-name">Vinyl</span>
-                  </span>
-                  <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
-                </button>
                 <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="paper" aria-label="Paper">
                   <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
                   <span class="theme-swatch-meta">
@@ -1166,10 +993,51 @@
                   </span>
                   <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
                 </button>
+                <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="vinyl" aria-label="Vinyl">
+                  <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
+                  <span class="theme-swatch-meta">
+                    <span class="theme-swatch-name">Vinyl</span>
+                  </span>
+                  <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
+                </button>
                 <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="neon" aria-label="Neon">
                   <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
                   <span class="theme-swatch-meta">
                     <span class="theme-swatch-name">Neon</span>
+                  </span>
+                  <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
+                </button>
+                <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="ocean" aria-label="Ocean">
+                  <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
+                  <span class="theme-swatch-meta">
+                    <span class="theme-swatch-name">Ocean</span>
+                  </span>
+                  <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
+                </button>
+                <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="mono" aria-label="Mono">
+                  <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
+                  <span class="theme-swatch-meta">
+                    <span class="theme-swatch-name">Mono</span>
+                  </span>
+                  <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
+                </button>
+              </div>
+              <details class="theme-more" id="themeMore">
+                <summary>More themes</summary>
+                <div class="theme-swatch-grid" role="radiogroup" aria-label="More themes">
+                <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="coral-prism" aria-label="Coral Prism">
+                  <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
+                  <span class="theme-swatch-meta">
+                    <span class="theme-swatch-name">Coral Prism</span>
+                    <span class="theme-swatch-desc">Coral and aqua</span>
+                  </span>
+                  <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
+                </button>
+                <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="neon-contour" aria-label="Neon Contour">
+                  <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
+                  <span class="theme-swatch-meta">
+                    <span class="theme-swatch-name">Neon Contour</span>
+                    <span class="theme-swatch-desc">Green and sky</span>
                   </span>
                   <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
                 </button>
@@ -1194,24 +1062,10 @@
                   </span>
                   <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
                 </button>
-                <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="ocean" aria-label="Ocean">
-                  <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
-                  <span class="theme-swatch-meta">
-                    <span class="theme-swatch-name">Ocean</span>
-                  </span>
-                  <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
-                </button>
                 <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="sakura" aria-label="Sakura">
                   <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
                   <span class="theme-swatch-meta">
                     <span class="theme-swatch-name">Sakura</span>
-                  </span>
-                  <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
-                </button>
-                <button type="button" role="radio" aria-checked="false" class="theme-swatch-card" data-theme-card="mono" aria-label="Mono">
-                  <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
-                  <span class="theme-swatch-meta">
-                    <span class="theme-swatch-name">Mono</span>
                   </span>
                   <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
                 </button>
@@ -1229,7 +1083,8 @@
                   </span>
                   <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
                 </button>
-              </div>
+                </div>
+              </details>
             </div>
             <div class="set-block">
               <div class="set-row-head">
@@ -1253,14 +1108,18 @@
               </label>
             </div>
             <div class="set-row">
-              <label class="set-row-label" for="settingTranslate">Romanize lyrics</label>
+              <label class="set-row-label" for="settingTranslationLang">Translate lyrics to</label>
+              <select id="settingTranslationLang" class="set-select"></select>
+            </div>
+            <div class="set-row">
+              <label class="set-row-label" for="settingTranslate">Romanize other alphabets</label>
               <label class="switch">
                 <input id="settingTranslate" type="checkbox">
                 <span class="slider-round"></span>
               </label>
             </div>
             <div class="set-row">
-              <label class="set-row-label" for="settingTranslateLang">Letter conversion</label>
+              <label class="set-row-label" for="settingTranslateLang">Romanize from</label>
               <select id="settingTranslateLang" class="set-select" disabled></select>
             </div>
             <div class="set-row">
@@ -1296,34 +1155,14 @@
           </div>
         </section>
 
-        <!-- Sync -->
-        <section class="set-section" id="secSync" aria-labelledby="secSyncTitle">
-          <h3 id="secSyncTitle" class="set-section-title">Sync</h3>
-          <div class="set-group">
-            <div class="set-block">
-              <div class="set-row-head">
-                <label class="set-row-label" for="settingOffsetSlider">Lyrics offset</label>
-                <span id="lblSettingsOffset" class="set-value">0.0s</span>
-              </div>
-              <input id="settingOffsetSlider" type="range" min="-2000" max="2000" step="50" value="0" class="offset-slider set-slider" aria-label="Lyrics offset in milliseconds">
-              <div class="set-stepper">
-                <button id="btnSettingsOffsetMinus" class="set-btn" type="button" aria-label="Show lyrics 0.1 seconds earlier">−0.1s</button>
-                <button id="btnSettingsOffsetReset" class="set-btn" type="button" aria-label="Reset lyrics offset">Reset</button>
-                <button id="btnSettingsOffsetPlus" class="set-btn" type="button" aria-label="Show lyrics 0.1 seconds later">+0.1s</button>
-              </div>
-            </div>
-          </div>
-          <p class="set-footnote">Use if lyrics run ahead of or behind the music. Saved per source.</p>
-        </section>
-
-        <!-- Advanced -->
-        <section class="set-section" id="secAdvanced" aria-labelledby="secAdvancedTitle">
+        <!-- Advanced (developer mode only: ?dev=1) -->
+        <section class="set-section hidden" id="secAdvanced" aria-labelledby="secAdvancedTitle">
           <h3 id="secAdvancedTitle" class="set-section-title">Advanced</h3>
           <div class="set-group">
             <div class="set-row">
               <label class="set-row-label" for="settingRecognitionProvider">Recognition engine</label>
               <select id="settingRecognitionProvider" class="set-select">
-                <option value="shazam" selected>Shazam (Fingerprint)</option>
+                <option value="shazam" selected>Shazam</option>
                 <option value="acrcloud">ACRCloud</option>
                 <option value="audd">AudD</option>
               </select>
@@ -1472,30 +1311,25 @@
       <div class="modal-header">
         <h3 id="micConsentTitle" class="modal-title">
           <svg class="icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="#i-mic"/></svg>
-          <span>Microphone Privacy &amp; Audio Use</span>
+          <span>Using your microphone</span>
         </h3>
         <button id="btnCloseMicConsent" class="btn-close-modal" type="button" aria-label="Close dialog"><svg class="icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button>
       </div>
 
       <div class="modal-body">
-        <p>
-          When you tap <strong>"Listen"</strong>, LyricWave listens through your microphone for up to 12 seconds (most songs are found after 4) and turns the audio into an acoustic fingerprint <strong>on your device</strong>. Only that fingerprint is sent to the recognition service to identify the music playing nearby. If you turn on <strong>Auto re-listen</strong>, it takes a new sample about every 2 minutes while a microphone-identified song is showing.
-        </p>
-
+        <p>LyricWave listens for up to 12 seconds to find the song.</p>
         <ul class="bullet-list">
-          <li><strong>Fingerprint only:</strong> With Shazam (the default) the audio itself never leaves your device; only a few-KB fingerprint of it does. ACRCloud and AudD, if you pick them in Settings, receive the audio sample.</li>
-          <li><strong>Never Saved or Stored:</strong> Your recording is never saved to disk, logged, or retained after recognition.</li>
-          <li><strong>Hardware Release:</strong> The microphone turns off as soon as each sample is captured, and whenever you cancel or switch source.</li>
+          <li>Your device turns the sound into a small <strong>fingerprint</strong>. Only that is sent to find the song, never the recording.</li>
+          <li>The recording is <strong>never saved</strong>.</li>
+          <li>The microphone turns off as soon as the song is found, or when you cancel.</li>
+          <li>If you turn on <strong>Auto re-listen</strong>, it listens again to follow song changes.</li>
         </ul>
-
-        <p class="helper-text-sm">
-          Fingerprints (or samples, for ACRCloud/AudD) are sent over HTTPS and matched by Shazam, ACRCloud, or AudD (selectable in Settings). See the Privacy Policy for details.
-        </p>
+        <p class="helper-text-sm">Fingerprints are matched by Shazam. <a href="./privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
       </div>
 
       <div class="modal-footer btn-row">
         <button id="btnCancelMicConsent" class="btn btn-sm btn-ghost" type="button">Cancel</button>
-        <button id="btnAcceptMicConsent" class="btn btn-sm btn-spotify" type="button">I Understand &amp; Continue</button>
+        <button id="btnAcceptMicConsent" class="btn btn-sm btn-spotify" type="button">Continue</button>
       </div>
     </div>
   </div>
@@ -1516,11 +1350,11 @@
       <div class="modal-body">
         <div class="shortcut-list">
           <div class="shortcut-row">
-            <span class="shortcut-action">Listen / Stop Microphone</span>
+            <span class="shortcut-action">Play / pause, or listen</span>
             <kbd class="shortcut-key">Space</kbd>
           </div>
           <div class="shortcut-row">
-            <span class="shortcut-action">Toggle Fullscreen Reel Mode</span>
+            <span class="shortcut-action">Fullscreen</span>
             <kbd class="shortcut-key">F</kbd>
           </div>
           <div class="shortcut-row">
@@ -1528,11 +1362,11 @@
             <kbd class="shortcut-key">S</kbd>
           </div>
           <div class="shortcut-row">
-            <span class="shortcut-action">Nudge Sync Earlier (−0.1s)</span>
+            <span class="shortcut-action">Lyrics later (−0.1s)</span>
             <kbd class="shortcut-key">↓</kbd>
           </div>
           <div class="shortcut-row">
-            <span class="shortcut-action">Nudge Sync Later (+0.1s)</span>
+            <span class="shortcut-action">Lyrics earlier (+0.1s)</span>
             <kbd class="shortcut-key">↑</kbd>
           </div>
           <div class="shortcut-row">
@@ -1544,7 +1378,11 @@
             <kbd class="shortcut-key">]</kbd>
           </div>
           <div class="shortcut-row">
-            <span class="shortcut-action">Make a Lyrics Card</span>
+            <span class="shortcut-action">Favourite this song</span>
+            <kbd class="shortcut-key">L</kbd>
+          </div>
+          <div class="shortcut-row">
+            <span class="shortcut-action">Lyrics card or video</span>
             <kbd class="shortcut-key">C</kbd>
           </div>
           <div class="shortcut-row">
@@ -1609,9 +1447,13 @@
       </div>
 
       <div class="modal-footer btn-row">
+        <button id="btnLyricCardVideo" class="btn btn-ghost hidden" type="button">
+          <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-video"/></svg>
+          <span id="lyricCardVideoLabel">Save video</span>
+        </button>
         <button id="btnLyricCardDownload" class="btn btn-ghost" type="button">
           <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-download"/></svg>
-          <span>Download</span>
+          <span>Save image</span>
         </button>
         <button id="btnLyricCardShare" class="btn btn-primary" type="button">
           <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-share"/></svg>
@@ -1637,10 +1479,25 @@
         <button id="btnCloseUserLyrics" class="btn-close-modal" type="button" aria-label="Close your lyrics"><svg class="icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button>
       </div>
 
-      <div class="modal-body user-lyrics-body">
+      <div id="tapSyncView" class="modal-body tap-sync hidden">
+        <p class="tap-sync-help">Play the song from the start. Tap the button each time a new line begins.</p>
+        <div id="tapSyncLines" class="tap-sync-lines" aria-live="off"></div>
+        <button id="btnTapSyncTap" class="btn btn-primary btn-block tap-sync-btn" type="button">Start</button>
+        <div class="btn-row">
+          <button id="btnTapSyncUndo" class="btn btn-sm btn-ghost" type="button">Undo last</button>
+          <button id="btnTapSyncRestart" class="btn btn-sm btn-ghost" type="button">Start over</button>
+          <button id="btnTapSyncDone" class="btn btn-sm btn-ghost" type="button">Done</button>
+        </div>
+      </div>
+
+      <div id="userLyricsMain" class="modal-body user-lyrics-body">
         <label for="userLyricsText" class="lyric-card-label">Lyrics</label>
         <textarea id="userLyricsText" class="user-lyrics-text" rows="10" spellcheck="false" aria-describedby="userLyricsType"></textarea>
         <p id="userLyricsType" class="lyric-card-hint" aria-live="polite"></p>
+        <div class="user-lyrics-tools">
+          <button id="btnUserLyricsPrefill" class="btn btn-sm btn-ghost hidden" type="button">Start from the lyrics shown</button>
+          <button id="btnUserLyricsTap" class="btn btn-sm btn-ghost" type="button"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-pointer"/></svg><span>Time it by tapping</span></button>
+        </div>
 
         <section class="lyric-card-section" aria-labelledby="userLyricsRightsTitle">
           <h4 id="userLyricsRightsTitle" class="lyric-card-label">Your rights to these lyrics</h4>
@@ -1654,7 +1511,7 @@
         <p class="lyric-card-note">Only add lyrics you have the right to use. They stay on this device and are used instead of LRCLIB for this song.</p>
       </div>
 
-      <div class="modal-footer btn-row">
+      <div id="userLyricsFooter" class="modal-footer btn-row">
         <button id="btnUserLyricsDelete" class="btn btn-ghost hidden" type="button">
           <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-trash"/></svg>
           <span>Remove</span>
@@ -1690,88 +1547,6 @@
           <input id="playlistPickerName" class="search-input playlist-new-name" type="text" maxlength="60" placeholder="New playlist name" autocomplete="off" enterkeyhint="done">
           <button type="submit" class="btn btn-sm">Create and add</button>
         </form>
-      </div>
-    </div>
-  </div>
-
-  <!-- ===================================================================
-       User Account (Log In / Sign Up) Modal Dialog
-       =================================================================== -->
-  <div id="authBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
-    <div class="modal-dialog modal-dialog--sm">
-      <!-- Mobile Bottom-Sheet Drag Handle -->
-      <div class="modal-drag-handle" aria-hidden="true">
-        <span class="drag-bar"></span>
-      </div>
-      <div class="modal-header">
-        <h3 id="authModalTitle" class="modal-title">
-          <svg class="icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="#i-user"/></svg>
-          <span id="authHeaderLabel">Log In to LyricWave</span>
-        </h3>
-        <button id="btnCloseAuth" class="btn-close-modal" type="button" aria-label="Close dialog"><svg class="icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button>
-      </div>
-
-      <div class="modal-body">
-
-        <!-- Logged Out View: Tabs for Log In vs Sign Up -->
-        <div id="authLoggedOutView">
-          <div class="auth-tabs" role="tablist" aria-label="Account mode">
-            <button id="authTabLogin" class="auth-tab-btn active" type="button" role="tab" aria-selected="true">Log In</button>
-            <button id="authTabSignup" class="auth-tab-btn" type="button" role="tab" aria-selected="false">Sign Up</button>
-          </div>
-
-          <div id="authErrorMsg" class="auth-error-banner hidden" role="alert"></div>
-
-          <p class="auth-note">
-            LyricWave profiles are stored only on this device. Your email and password never leave your phone or browser.
-          </p>
-
-          <form id="authForm" onsubmit="return false;">
-            <div id="authNameGroup" class="settings-group hidden">
-              <label class="settings-label" for="authInputName">Display Name</label>
-              <input id="authInputName" type="text" class="input-text" placeholder="Your Name" autocomplete="name">
-            </div>
-
-            <div class="settings-group">
-              <label class="settings-label" for="authInputEmail">Email Address</label>
-              <input id="authInputEmail" type="email" class="input-text" placeholder="you@example.com" required autocomplete="email">
-            </div>
-
-            <div class="settings-group">
-              <label class="settings-label" for="authInputPassword">Password</label>
-              <input id="authInputPassword" type="password" class="input-text" placeholder="At least 6 characters" required autocomplete="current-password">
-            </div>
-
-            <button id="btnSubmitAuth" class="btn btn-primary btn-block" type="submit">
-              Log In
-            </button>
-          </form>
-        </div>
-
-        <!-- Logged In View -->
-        <div id="authLoggedInView" class="hidden">
-          <div class="profile-card">
-            <div id="userProfileInitial" class="avatar-fallback" aria-hidden="true">U</div>
-            <div class="profile-info">
-              <div id="userProfileName" class="profile-name">User</div>
-              <span id="userProfileEmail" class="profile-label">user@example.com</span>
-            </div>
-          </div>
-
-          <p class="auth-note">
-            <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg> Your preferences, themes and timing offsets are saved to this profile <strong>on this device only</strong>. Nothing is uploaded, so the profile does not sync to other devices and is removed if you clear the app's data.
-          </p>
-
-          <div class="btn-row">
-            <button id="btnUserLogOut" class="btn btn-sm btn-ghost" type="button">
-              Log Out
-            </button>
-            <button id="btnDeleteAccount" class="btn btn-sm btn-ghost btn-danger-outline" type="button">
-              Delete Account
-            </button>
-          </div>
-        </div>
-
       </div>
     </div>
   </div>

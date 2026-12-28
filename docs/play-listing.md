@@ -17,7 +17,7 @@ KEY FEATURES:
 • OLED Synced Lyrics Reel: Watch lyrics glide across your screen with sub-millisecond precision, tailored word-by-word reveal, and rich ambient glow.
 • Instant Song Recognition: Tap once to identify songs playing around you from vinyl, speakers, radio, or TV using advanced acoustic fingerprinting.
 • Top Trending Music Charts: Discover hot daily songs across Pop, Hip-Hop, R&B, Latin, and Country, and launch synced lyrics with one tap.
-• Music News & Culture: Catch breaking music industry headlines and album announcements curated from Rolling Stone and NME.
+• Lyric Tools: Translate lyrics, repeat a verse, add your own timing, and make lyric cards.
 • Multi-Service Connection: Seamlessly follow playback with Spotify Live Sync or Last.fm scrobble tracking.
 • 5 OLED Color Themes: Choose between Aurora, Neon Cyan, Album-Adaptive, Classic Vinyl, and Paper themes designed to conserve battery on OLED screens.
 • Safe & Private: Audio is analyzed strictly in-memory for acoustic matching and is never saved or stored.

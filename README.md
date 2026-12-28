@@ -15,12 +15,13 @@ LyricWave features a source-agnostic architecture coordinating 4 input methods:
    - The **Shazam fingerprint is computed on the device** (`shazam-core.js`, byte-identical to SongRec/shazamio, pinned by `test-shazam.js`). Only the few-KB signature is sent; the desktop app asks Shazam directly from its main process, everything else goes through `/api/recognize`, which only proxies it.
    - `/api/recognize` walks a provider chain: Shazam (no keys), then ACRCloud / AudD when their credentials are configured. A clean "no match" is a normal 200 answer.
    - Automatic delay & RTT compensation calculates the exact playback position in the song.
-   - Optional 2-minute auto re-listen and Re-sync button to catch song changes.
+   - Optional auto re-listen (near the end of the song, or every 2 minutes when its length is unknown) and Re-sync button to catch song changes.
    - Complete hardware privacy: in-memory analysis only, audio is never logged or stored, and microphone streams are immediately closed.
 
 2. **🔍 Manual Song Search**:
    - Instant search across LRCLIB and Apple iTunes.
-   - One-tap "▶ Start" kicks off the playback clock with play, pause, resume, and scrubber seek controls.
+   - Results are ranked so the original recording comes first, and each song is listed once (`song-match.js`).
+   - "Lyrics" opens the synced lyrics. They run on their own clock and make no sound: play the song in your music app and tap the line you hear.
 
 3. **📻 Last.fm Live Scrobble Sync**:
    - Syncs Apple Music, YouTube Music, Tidal, Deezer, foobar2000, or any scrobbler-enabled player.
@@ -33,13 +34,13 @@ LyricWave features a source-agnostic architecture coordinating 4 input methods:
 
 5. **🖥️ This PC (desktop app)**: follows whatever the OS media controls show (Windows SMTC, Spotify/Music on macOS, MPRIS via `playerctl` on Linux) with the exact position, like the Android "Phone" tab.
 
-6. **🌌 projectM fullscreen visualizer**: the real libprojectM 4 (MilkDrop engine) compiled to WebAssembly + WebGL 2 (`vendor/projectm/`, rebuilt by `scripts/projectm/build.sh`) with a curated "Cream of the Crop" preset pack. It follows the beat by default, or live audio (desktop system audio / microphone) when enabled. `N` skips to the next preset.
+6. **🕺 Fullscreen visuals**: pixel dancers or beat-reactive light rings around the lyrics (`pixel-dancers.js`, `visuals.js`).
 
 7. **📼 OLED Lyrics Reel Visualizer**:
    - 60fps canvas sine waves following song position with amplitude pulse on line changes.
    - Bordered line box that scales and fades in on line change.
    - Progressive **Word-by-Word Reveal** mode.
-   - Three visual themes: **Pixel OLED** (Monochrome), **Neon**, and **Minimal**.
+   - 16 themes, 10 lyric animations, and real word timing when the lyrics are in enhanced LRC format.
    - Respects `prefers-reduced-motion` and supports full-screen presentation mode.
 
 8. **🖼️ Lyrics Card Maker**:
@@ -48,10 +49,18 @@ LyricWave features a source-agnostic architecture coordinating 4 input methods:
    - Shares through the system share sheet where the browser supports it, or downloads a PNG. Every card credits the song title and artist.
    - Cards quote short excerpts only (4 lines / 220 characters), since lyrics stay their songwriters' copyright.
 
-8b. **📚 Library (open track collector)** in **Discover → Library**:
+   - **Save video** turns the same lines into a short silent MP4 (`lyric-video.js`, `mp4.js`), encoded on the device.
+
+8a. **🎤 Lyric tools**:
+   - **Translate**: a translation under every line, in 22 languages. Uses the browser's own translator when it has one, else MyMemory (free daily limit).
+   - **Repeat a part**: loop a verse or chorus. **Floating lyrics**: a small always-on-top window (Chrome and Edge on a computer).
+   - **Time it by tapping** (More → Your lyrics): add timing to any lyrics by tapping along with the song.
+   - **Favourites**: tap the heart (or `L`) and find the song in Library → Favourites.
+
+8b. **📚 Library (open track collector)**:
    - Every song you play, from any source, is saved on your device (IndexedDB) and matched to a **MusicBrainz** recording, so it gets a stable id (recording MBID, plus the ISRC when there is one).
    - Browse **Songs** (filterable, play any of them for synced lyrics) and **Artists**. Artist pages add type, area, years and genres from MusicBrainz, a short description and Wikipedia link from **Wikidata**, a photo from **Wikimedia Commons** (Wikidata P18, kept only when its file license can be credited, with author, license and file page shown under it), **similar artists** from ListenBrainz (CC0; ones already in your library open their page, others open Search), and a "Free … music to play" button that searches Free music for the artist's genre, and cover art from the **Cover Art Archive**.
-   - Every song and artist row stores its license, attribution and a commercial-OK flag. MusicBrainz and Wikidata data is CC0; songs that couldn't be matched keep their source app's details and are marked "Not matched". Lyrics are never stored in the library.
+   - Every song and artist row stores its license, attribution and a commercial-OK flag. MusicBrainz and Wikidata data is CC0; songs that couldn't be matched keep their source app's details. Lyrics are never stored in the library.
    - **Free music**: search openly licensed songs (Creative Commons and public domain) through **Openverse** and play them in full, with no account or API key. Each song shows its license, creator and host (Jamendo, Wikimedia Commons, ccMixter...) in the list, on the now-playing screen, on the lock screen and on lyrics cards. Save songs to your library; they keep their license, credit, source page and commercial-OK flag. A "Commercial use OK" filter keeps only licenses that allow it. Audio streams from the host and is never cached. Openverse allows 20 anonymous searches a minute (200 a day), so searches run on a pause in typing or Enter.
    - **Play all**: Free music search results, your saved free songs (Library > Songs) and an artist's free songs play as a queue. The next song starts when one ends, an unplayable song is skipped, and Next / Previous / Shuffle sit in the More sheet, on the lock screen and headphone buttons (Media Session), and on the `>` / `<` keys. Playing any other song ends the queue.
    - **Playlists** (Library > Playlists): name a playlist, add Free music songs from search results, Library rows or artist pages with the add-to-playlist button, move songs up or down, remove them, rename or delete the playlist, and play it through the queue. Each playlist lists every song's credit. Playlists stay on the device.
@@ -100,10 +109,10 @@ No API key or password is required from end users:
 
 ---
 
-### 3. Audio Recognition Provider (AudD & ACRCloud)
+### 3. Audio Recognition Providers
 The acoustic recognition endpoint lives at `functions/api/recognize.js` and uses a modular provider architecture in `functions/api/providers/`.
 
-By default, **AudD** (`audd.io`) is configured as the primary recognition engine. You can also switch between AudD and ACRCloud anytime in the **Settings dialog** or via the `X-Recognition-Provider` header.
+**Shazam** is the default and needs no keys. AudD and ACRCloud are optional backups, used when their credentials are set. Developers can switch engines under Settings with `?dev=1`, or with the `X-Recognition-Provider` header.
 
 #### AudD Setup:
 1. AudD works out of the box using the public test token (`test`) for local development (up to 10 requests/day).
@@ -182,4 +191,4 @@ or [`help wanted`](https://github.com/svimran46/LyricWave/labels/help%20wanted).
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The bundled projectM visualizer (`vendor/projectm/`) is LGPL-2.1.
+MIT, see [LICENSE](LICENSE).

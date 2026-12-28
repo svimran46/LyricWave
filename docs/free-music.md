@@ -1,6 +1,6 @@
 # Free music (open track collector)
 
-LyricWave's Free music view (Discover > Library > Free music) finds songs people can play in full,
+LyricWave's Free music view (Library > Free music) finds songs people can play in full,
 for free and legally: Creative Commons and public domain audio indexed by
 [Openverse](https://openverse.org).
 

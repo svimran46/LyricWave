@@ -12,7 +12,7 @@ import { openAppDB, LYRICS_STORE } from './db.js';
 const LRCLIB_GET_URL = 'https://lrclib.net/api/get';
 const LRCLIB_SEARCH_URL = 'https://lrclib.net/api/search';
 const LRCLIB_HEADERS = {
-  'Lrclib-Client': 'LyricWave/1.0.0 (https://github.com/lyricwave)'
+  'Lrclib-Client': 'LyricWave/2.0.0 (https://github.com/svimran46/LyricWave)'
 };
 const STORAGE_OFFSET_KEY = 'lyricwave_manual_offset_ms';
 const STORAGE_CACHE_PREFIX = 'lyricwave_lrc_';
@@ -143,6 +143,20 @@ export function titlesMatch(wanted, candidate) {
   return ` ${longer} `.includes(` ${shorter} `);
 }
 
+const WORD_TAG_RE = /<\d{1,2}:\d{2}(?:\.\d{1,3})?>/g;
+
+/** [{ text, startMs }] from "<00:12.00>Hello <00:12.80>world"; [] when the line has no word tags. */
+function parseWordTags(body, offsetMs) {
+  const out = [];
+  for (const m of body.matchAll(/<(\d{1,2}):(\d{2}(?:\.\d{1,3})?)>([^<]*)/g)) {
+    const text = m[3].trim();
+    if (!text) continue;
+    const startMs = Math.max(0, Math.round((Number(m[1]) * 60 + Number(m[2])) * 1000) + offsetMs);
+    for (const word of text.split(/\s+/)) out.push({ text: word, startMs });
+  }
+  return out;
+}
+
 /**
  * Parse raw LRC string into a sorted array of timed lyric objects
  * Returns: Array<{ timeMs: number, text: string }>
@@ -191,12 +205,16 @@ export function parseLRC(lrcText) {
     }
 
     // Extract text portion after stripping all timestamp tags
-    const text = trimmed.replace(timestampRegex, '').trim();
+    const body = trimmed.replace(timestampRegex, '');
+    // Enhanced LRC puts <mm:ss.xx> before each word: use those times for word-by-word lyrics
+    const words = parseWordTags(body, fileOffsetMs);
+    const text = body.replace(WORD_TAG_RE, '').replace(/\s+/g, ' ').trim();
 
     // Map each timestamp to this text, adjusting for file [offset: ms]
     for (const timeMs of timestamps) {
       const adjustedTimeMs = Math.max(0, timeMs + fileOffsetMs);
-      parsed.push({ timeMs: adjustedTimeMs, text });
+      // Word times only fit the first of several repeats of a line
+      parsed.push(words.length && timestamps.length === 1 ? { timeMs: adjustedTimeMs, text, words } : { timeMs: adjustedTimeMs, text });
     }
   }
 

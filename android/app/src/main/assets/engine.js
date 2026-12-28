@@ -193,7 +193,7 @@ export class UnifiedSyncEngine {
              this.track.artist.toLowerCase() === normalized.artist.toLowerCase())) {
           this.lyricsData = lyrics || {
             status: 'not_found',
-            message: 'No synced lyrics found on LRCLIB.'
+            message: 'No lyrics found.'
           };
           this.adoptLyricsDuration(this.lyricsData);
           this.onLyricsLoaded(this.lyricsData);
@@ -240,7 +240,7 @@ export class UnifiedSyncEngine {
     try {
       const lyrics = await fetchLyrics(this.lyricsRequest());
       if (reqId !== this._lyricsReqId || !this.track || this.track.id !== trackId) return;
-      this.lyricsData = lyrics || { status: 'not_found', message: 'No synced lyrics found on LRCLIB.' };
+      this.lyricsData = lyrics || { status: 'not_found', message: 'No lyrics found.' };
     } catch (err) {
       if (reqId !== this._lyricsReqId) return;
       this.lyricsData = { status: 'error', message: err?.message || 'Unable to load lyrics.' };
@@ -425,50 +425,54 @@ export class UnifiedSyncEngine {
     return this.getPositionMs() + this.offsetMs;
   }
 
-  loop() {
-    if (this.track && (typeof document === 'undefined' || !document.hidden)) {
-      const positionSec = this.getPositionSeconds();
-      const positionMs = Math.round(positionSec * 1000);
-      const effectiveMs = positionMs + this.offsetMs;
-      const durationMs = Math.round(this.durationSec * 1000);
-      const progressPercent = durationMs > 0 ? Math.min(100, (positionMs / durationMs) * 100) : 0;
+  /** One tick: song end, active line, listeners. The floating window calls it while this page is hidden. */
+  step() {
+    if (!this.track) return;
+    const positionSec = this.getPositionSeconds();
+    const positionMs = Math.round(positionSec * 1000);
+    const effectiveMs = positionMs + this.offsetMs;
+    const durationMs = Math.round(this.durationSec * 1000);
+    const progressPercent = durationMs > 0 ? Math.min(100, (positionMs / durationMs) * 100) : 0;
 
-      // Handle song finish
-      if (this.isPlaying && positionSec >= this.durationSec && this.durationSec > 0) {
-        // Reset the lyric clock locally only. Telling the source to pause/seek here would
-        // pause or restart the user's music app (Phone source) right as it moves on to the
-        // next song; sources that own a clock (Search) already stop themselves at the end.
-        this.isPlaying = false;
-        this.anchorPositionSec = 0;
-        this.anchorLocalTime = performance.now();
-        this.activeLineIndex = -1;
-        this.onPlaybackChange(false);
-        this.onSongEnd(this.track);
-      }
-
-      // Check active lyric line
-      if (this.lyricsData && this.lyricsData.status === 'synced' && this.lyricsData.syncedLines.length > 0) {
-        const nextActiveIdx = findActiveLineIndex(this.lyricsData.syncedLines, effectiveMs);
-        if (nextActiveIdx !== this.activeLineIndex) {
-          this.activeLineIndex = nextActiveIdx;
-          this.onLineChange(this.activeLineIndex, this.lyricsData.syncedLines[this.activeLineIndex] || null);
-        }
-      }
-
-      // Tick notification
-      this.onTick({
-        positionSec,
-        positionMs,
-        rawMs: Math.round(this.rawPositionSec * 1000),
-        effectiveMs,
-        durationMs,
-        durationSec: this.durationSec,
-        progressPercent,
-        isPlaying: this.isPlaying,
-        driftMs: Math.round(this.driftSec * 1000),
-        activeLineIndex: this.activeLineIndex
-      });
+    // Handle song finish
+    if (this.isPlaying && positionSec >= this.durationSec && this.durationSec > 0) {
+      // Reset the lyric clock locally only. Telling the source to pause/seek here would
+      // pause or restart the user's music app (Phone source) right as it moves on to the
+      // next song; sources that own a clock (Search) already stop themselves at the end.
+      this.isPlaying = false;
+      this.anchorPositionSec = 0;
+      this.anchorLocalTime = performance.now();
+      this.activeLineIndex = -1;
+      this.onPlaybackChange(false);
+      this.onSongEnd(this.track);
     }
+
+    // Check active lyric line
+    if (this.lyricsData && this.lyricsData.status === 'synced' && this.lyricsData.syncedLines.length > 0) {
+      const nextActiveIdx = findActiveLineIndex(this.lyricsData.syncedLines, effectiveMs);
+      if (nextActiveIdx !== this.activeLineIndex) {
+        this.activeLineIndex = nextActiveIdx;
+        this.onLineChange(this.activeLineIndex, this.lyricsData.syncedLines[this.activeLineIndex] || null);
+      }
+    }
+
+    // Tick notification
+    this.onTick({
+      positionSec,
+      positionMs,
+      rawMs: Math.round(this.rawPositionSec * 1000),
+      effectiveMs,
+      durationMs,
+      durationSec: this.durationSec,
+      progressPercent,
+      isPlaying: this.isPlaying,
+      driftMs: Math.round(this.driftSec * 1000),
+      activeLineIndex: this.activeLineIndex
+    });
+  }
+
+  loop() {
+    if (typeof document === 'undefined' || !document.hidden) this.step();
 
     if (this.rafId !== null) {
       // Idle (no track): let the loop sleep instead of waking 60x/second. setTrack() and

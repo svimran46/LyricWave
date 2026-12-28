@@ -130,6 +130,7 @@ export function sanitizeTrack(r) {
     sources: strList(r.sources, 10, 40),
     genres: strList(r.genres, 8, 40),
     playCount: Math.round(num(r.playCount, 0, 1e7)),
+    favoritedAt: num(r.favoritedAt),
     firstSeenAt: num(r.firstSeenAt),
     lastSeenAt: num(r.lastSeenAt),
     // Only MusicBrainz rows are "resolved"; anything else claiming it is matched again on its next play

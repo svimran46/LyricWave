@@ -1,16 +1,12 @@
 /**
- * Cloudflare Pages Function - Charts / Trending Songs API
- * Endpoint: GET /api/charts
- * 
- * Flow:
- * 1. Checks CORS preflight and allowed origins.
- * 2. Fetches Apple Music / iTunes Top Songs RSS feed in JSON format.
- * 3. Enriches with high-res album artwork, artist links, and release date.
- * 4. Adds in-memory edge caching for performance (15 minutes).
- * 5. Returns a normalized, clean array of chart songs.
+ * Cloudflare Pages Function - Charts API
+ * Endpoint: GET /api/charts?genre=all&country=us&limit=25
+ *
+ * genre=all: Apple Music's most-played songs in that country. Other genres, or when that list is
+ * missing: the iTunes store's best-selling songs. Both are Apple's public feeds, no key needed.
+ * Answers 502 when neither is available; it never makes a chart up.
  */
 
-const APPLE_CHARTS_URL = 'https://rss.marketingtools.apple.com/api/v2/us/music/most-played/25/songs.json';
 const CACHE_TTL_SECONDS = 900; // 15 minutes edge cache
 
 function isAllowedOrigin(origin) {
@@ -60,69 +56,39 @@ const ITUNES_GENRE_MAP = {
   'country': '/genre=6'
 };
 
-// Curated high-reliability fallback tracks with verified public preview streams
-const CURATED_FALLBACK_SONGS = [
-  {
-    rank: 1,
-    id: "chart_fallback_1",
-    title: "Dracula (with JENNIE)",
-    artist: "Tame Impala",
-    album: "Dracula",
-    albumArt: "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/71/5d/31/715d3169-5fba-a0b7-da24-2aefc83796cf/mzi.fkyxkxve.jpg/600x600bb.jpg",
-    previewUrl: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/71/5d/31/715d3169-5fba-a0b7-da24-2aefc83796cf/mzaf_8089500935177582820.plus.aac.p.m4a",
+/** Countries offered in the app (Apple storefronts that publish these charts). */
+const COUNTRY_RE = /^[a-z]{2}$/;
+
+function json(body, status, corsHeaders) {
+  const headers = { 'Content-Type': 'application/json', ...corsHeaders };
+  if (status !== 200) headers['Cache-Control'] = 'no-store';
+  return new Response(JSON.stringify(body), { status, headers });
+}
+
+/** Apple Music "most played" for one country: what people listen to, not what they buy. */
+async function mostPlayed(country, limit) {
+  const res = await fetch(`https://rss.marketingtools.apple.com/api/v2/${country}/music/most-played/${limit}/songs.json`, {
+    headers: { Accept: 'application/json' },
+    cf: { cacheTtl: CACHE_TTL_SECONDS, cacheEverything: true }
+  });
+  if (!res.ok) return [];
+  const rows = (await res.json())?.feed?.results || [];
+  return rows.map((r, i) => ({
+    rank: i + 1,
+    id: `chart_am_${r.id}`,
+    appleId: String(r.id || i + 1),
+    title: r.name || 'Unknown Track',
+    artist: r.artistName || 'Unknown Artist',
+    album: '',
+    albumArt: String(r.artworkUrl100 || '').replace('100x100bb', '600x600bb'),
+    previewUrl: null,
     durationMs: 30000,
-    genre: "Pop",
-    source: "chart"
-  },
-  {
-    rank: 2,
-    id: "chart_fallback_2",
-    title: "Patient Zero",
-    artist: "Taylor Swift",
-    album: "The Life of a Showgirl",
-    albumArt: "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/a0/dd/fd/a0ddfd72-ee9e-f046-6466-a5dbefc696fa/26UM1IM21436.rgb.jpg/600x600bb.png",
-    previewUrl: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/0b/be/8c/0bbe8c0a-dc77-af41-97a5-c745cc43d38c/mzaf_11790447166833591507.plus.aac.p.m4a",
-    durationMs: 30000,
-    genre: "Pop",
-    source: "chart"
-  },
-  {
-    rank: 3,
-    id: "chart_fallback_3",
-    title: "Solar Eclipse",
-    artist: "Drake & Don Toliver",
-    album: "Solar Eclipse",
-    albumArt: "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/bb/45/62/bb4562a3-45a2-539c-b557-a18ea060a476/26UMGIM63616.rgb.jpg/600x600bb.jpg",
-    previewUrl: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/1e/b2/bc/1eb2bc0d-28e0-cc09-e24f-85b47358a773/mzaf_13880485937262246167.plus.aac.p.m4a",
-    durationMs: 30000,
-    genre: "Hip-Hop",
-    source: "chart"
-  },
-  {
-    rank: 4,
-    id: "chart_fallback_4",
-    title: "Choosin' Texas",
-    artist: "Ella Langley",
-    album: "Hungover",
-    albumArt: "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/38/49/4c/38494cb4-f9e0-1db4-0b84-8c478cb55390/24UMGIM52378.rgb.jpg/600x600bb.jpg",
-    previewUrl: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/38/49/4c/38494cb4-f9e0-1db4-0b84-8c478cb55390/mzaf_4251933786704889664.plus.aac.p.m4a",
-    durationMs: 30000,
-    genre: "Country",
-    source: "chart"
-  },
-  {
-    rank: 5,
-    id: "chart_fallback_5",
-    title: "Starboy",
-    artist: "The Weeknd ft. Daft Punk",
-    album: "Starboy",
-    albumArt: "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/a2/4e/d8/a24ed894-3987-0b17-7cc7-05c74fbab417/16UMGIM56475.rgb.jpg/600x600bb.jpg",
-    previewUrl: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview115/v4/33/c3/8c/33c38ce7-c992-0b13-8cfb-6652a97ec59b/mzaf_5527633214534444585.plus.aac.p.m4a",
-    durationMs: 30000,
-    genre: "R&B",
-    source: "chart"
-  }
-];
+    genre: 'Hot',
+    releaseDate: r.releaseDate || '',
+    appleUrl: r.url || '',
+    source: 'chart'
+  }));
+}
 
 export async function onRequestGet({ request }) {
   const corsHeaders = getCorsHeaders(request);
@@ -130,10 +96,25 @@ export async function onRequestGet({ request }) {
   const limit = Math.min(50, Math.max(5, parseInt(url.searchParams.get('limit') || '25', 10)));
   const genre = (url.searchParams.get('genre') || 'all').toLowerCase();
 
+  const requested = (url.searchParams.get('country') || 'us').toLowerCase();
+  const country = COUNTRY_RE.test(requested) ? requested : 'us';
+
+  // All genres: Apple Music's most-played list. Only 10, 25 and 50 are published.
+  if (genre === 'all') {
+    try {
+      const songs = await mostPlayed(country, limit <= 10 ? 10 : (limit <= 25 ? 25 : 50));
+      if (songs.length > 0) {
+        return json({ success: true, chart: 'Most played', provider: 'apple-music', country, updated: new Date().toISOString(), count: songs.length, songs }, 200, corsHeaders);
+      }
+    } catch (err) {
+      console.warn('[Charts API] Apple Music chart error, trying the iTunes chart:', err);
+    }
+  }
+
   // Strategy 1: iTunes RSS Topsongs Feed with full genre support (Unauthenticated, reliable Apple AAC audio previews with CORS: *)
   try {
     const genreSegment = ITUNES_GENRE_MAP[genre] || '';
-    const itunesUrl = `https://itunes.apple.com/us/rss/topsongs/limit=${limit}${genreSegment}/json`;
+    const itunesUrl = `https://itunes.apple.com/${country}/rss/topsongs/limit=${limit}${genreSegment}/json`;
     const itunesRes = await fetch(itunesUrl, {
       headers: {
         'Accept': 'application/json'
@@ -180,15 +161,15 @@ export async function onRequestGet({ request }) {
             genre: genre === 'all' ? primaryGenre : genre.toUpperCase(),
             releaseDate: '',
             appleUrl: entry?.id?.label || '',
-            pageviews: Math.floor(Math.random() * 20000) + 10000,
             source: 'chart'
           };
         });
 
         return new Response(JSON.stringify({
           success: true,
-          chart: 'Global Top Trending Songs',
+          chart: 'Top sellers',
           provider: 'itunes',
+          country,
           updated: new Date().toISOString(),
           count: songs.length,
           songs: songs
@@ -205,77 +186,5 @@ export async function onRequestGet({ request }) {
     console.warn('[Charts API] iTunes RSS fetch error, trying Deezer fallback:', itErr);
   }
 
-  // Strategy 2: Deezer Public Chart API
-  try {
-    const deezerGenreMap = { 'all': '0', 'pop': '132', 'hip-hop': '116', 'r&b': '165', 'rock': '152', 'latin': '197' };
-    const chartId = deezerGenreMap[genre] || '0';
-    const deezerUrl = `https://api.deezer.com/chart/${chartId}/tracks?limit=${limit}`;
-    const deezerRes = await fetch(deezerUrl, {
-      headers: {
-        'Accept': 'application/json'
-      }
-    });
-
-    if (deezerRes.ok) {
-      const deezerData = await deezerRes.json();
-      const rawTracks = deezerData?.data || [];
-      if (rawTracks.length > 0) {
-        const songs = rawTracks.map((item, index) => {
-          const cover = item.album?.cover_xl || item.album?.cover_big || item.album?.cover_medium || item.artist?.picture_big || '';
-          return {
-            rank: index + 1,
-            id: `chart_dz_${item.id}`,
-            appleId: `${item.id}`,
-            title: item.title || item.title_short || 'Unknown Track',
-            artist: item.artist?.name || 'Unknown Artist',
-            album: item.album?.title || '',
-            albumArt: cover,
-            // Do NOT use Akamai-restricted preview tokens (which return 403 Forbidden to client devices).
-            // Setting null enables automatic, reliable client resolution of Apple AAC preview stream.
-            previewUrl: null,
-            durationMs: (item.duration ? item.duration : 30) * 1000,
-            genre: genre === 'all' ? 'Hot' : genre.toUpperCase(),
-            releaseDate: '',
-            appleUrl: item.link || '',
-            pageviews: Math.floor(Math.random() * 20000) + 10000,
-            source: 'chart'
-          };
-        });
-
-        return new Response(JSON.stringify({
-          success: true,
-          chart: 'Global Top Trending Songs',
-          provider: 'deezer',
-          updated: new Date().toISOString(),
-          count: songs.length,
-          songs: songs
-        }), {
-          status: 200,
-          headers: {
-            'Content-Type': 'application/json',
-            ...corsHeaders
-          }
-        });
-      }
-    }
-  } catch (dzErr) {
-    console.warn('[Charts API] Deezer fetch error, serving curated fallback:', dzErr);
-  }
-
-
-  // Strategy 3: Guaranteed Curated Fallback (Guarantees content is ALWAYS displayed)
-  return new Response(JSON.stringify({
-    success: true,
-    chart: 'Featured Trending Songs',
-    provider: 'curated',
-    updated: new Date().toISOString(),
-    count: CURATED_FALLBACK_SONGS.length,
-    songs: CURATED_FALLBACK_SONGS
-  }), {
-    status: 200,
-    headers: {
-      'Content-Type': 'application/json',
-      ...corsHeaders
-    }
-  });
+  return json({ error: 'Charts are unavailable right now' }, 502, corsHeaders);
 }

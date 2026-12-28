@@ -180,6 +180,25 @@ export function userLyricsToLyricsData(row, track) {
   return { status: 'plain', type: 'plain', syncedLines: [], plainLyrics: row.text, rights, userLyrics: true, message: 'Your lyrics' };
 }
 
+/** "[01:23.45]" */
+export function lrcStamp(ms) {
+  const t = Math.max(0, Math.round((Number(ms) || 0) / 10));
+  const two = (n) => String(n).padStart(2, '0');
+  return `[${two(Math.floor(t / 6000))}:${two(Math.floor(t / 100) % 60)}.${two(t % 100)}]`;
+}
+
+/** Lines someone can time: the text without timestamps, blank lines or [Chorus] style headings. */
+export function linesToTime(text) {
+  return cleanLyricsText(text).split('\n')
+    .map((l) => l.replace(/\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]|<\d{1,2}:\d{2}(?:\.\d{1,3})?>/g, '').trim())
+    .filter((l) => l && !/^\[[^\]]*\]$/.test(l));
+}
+
+/** LRC text from lines and the time (ms) each one starts at. Lines without a time are left out. */
+export function buildLrc(lines, times) {
+  return lines.slice(0, times.length).map((l, i) => `${lrcStamp(times[i])}${l}`).join('\n');
+}
+
 export class UserLyricsStore {
   constructor(backend = new IdbBackend()) {
     this.backend = backend;
@@ -209,8 +228,10 @@ export class UserLyricsDialog {
    * @param {(msg: string, type?: string) => void} deps.notify
    * @param {(track: object) => void} deps.onSaved called after a save or delete (reload lyrics)
    * @param {() => void} [deps.onClose]
+   * @param {{ positionMs: () => number, isPlaying: () => boolean, restart: () => void, lyrics: () => object|null }} [deps.player]
+   *   the song on screen, for timing lines by tapping
    */
-  constructor({ backdrop, store, notify, onSaved, onClose }) {
+  constructor({ backdrop, store, notify, onSaved, onClose, player = null }) {
     this.backdrop = backdrop;
     this.store = store;
     this.notify = notify || (() => {});
@@ -227,6 +248,22 @@ export class UserLyricsDialog {
     this.btnDelete = q('btnUserLyricsDelete');
     this.btnCancel = q('btnUserLyricsCancel');
     this.btnClose = q('btnCloseUserLyrics');
+    this.player = player;
+    this.mainEl = q('userLyricsMain');
+    this.footerEl = q('userLyricsFooter');
+    this.tapEl = q('tapSyncView');
+    this.tapLinesEl = q('tapSyncLines');
+    this.btnTap = q('btnTapSyncTap');
+    this.btnTapDone = q('btnTapSyncDone');
+    this.btnTapUndo = q('btnTapSyncUndo');
+    this.btnPrefill = q('btnUserLyricsPrefill');
+    this.tap = null; // { lines, times, started } while timing
+    q('btnUserLyricsTap')?.addEventListener('click', () => this.openTapSync());
+    this.btnPrefill?.addEventListener('click', () => this.prefill());
+    this.btnTap?.addEventListener('click', () => this.tapLine());
+    this.btnTapUndo?.addEventListener('click', () => { this.tap?.times.pop(); this._paintTap(); });
+    q('btnTapSyncRestart')?.addEventListener('click', () => { if (this.tap) { this.tap.times = []; this.tap.started = false; this._paintTap(); } });
+    this.btnTapDone?.addEventListener('click', () => this.finishTapSync());
     this.track = null;
     this.existing = null;
     this.rights = DEFAULT_LYRICS_RIGHTS;
@@ -275,6 +312,9 @@ export class UserLyricsDialog {
     if (this.textEl) this.textEl.value = existing?.text || '';
     if (this.creditEl) this.creditEl.value = existing?.credit || '';
     this._setError('');
+    this._showTap(false);
+    const shown = this.player?.lyrics?.();
+    this.btnPrefill?.classList.toggle('hidden', Boolean(existing) || !shown?.plainLyrics && !shown?.syncedLines?.length);
     this._buildRights();
     this._syncType();
     this.btnDelete?.classList.toggle('hidden', !existing);
@@ -289,6 +329,88 @@ export class UserLyricsDialog {
     this.backdrop.classList.add('hidden');
     this.backdrop.setAttribute('aria-hidden', 'true');
     this.onClose();
+  }
+
+  /** Fills the box with the lyrics on screen, so a wrong word or bad timing can be corrected. */
+  prefill() {
+    const shown = this.player?.lyrics?.();
+    if (!shown || !this.textEl) return;
+    this.textEl.value = shown.syncedLines?.length
+      ? buildLrc(shown.syncedLines.map((l) => l.text), shown.syncedLines.map((l) => l.timeMs))
+      : shown.plainLyrics || '';
+    this.rights = DEFAULT_LYRICS_RIGHTS;
+    this._syncRights();
+    this._syncType();
+  }
+
+  openTapSync() {
+    const lines = linesToTime(this.textEl?.value);
+    if (lines.length < 2) {
+      this._setError('Paste the lyrics first, one line per row. Then you can time them.');
+      return;
+    }
+    this._setError('');
+    this.tap = { lines, times: [], started: false };
+    this._showTap(true);
+    this._paintTap();
+    this.btnTap?.focus({ preventScroll: true });
+  }
+
+  /** First press starts the song from the beginning; each one after that times the next line. */
+  tapLine() {
+    const t = this.tap;
+    if (!t || !this.player) return;
+    if (!t.started) {
+      this.player.restart();
+      t.started = true;
+      t.times = [];
+    } else if (t.times.length < t.lines.length) {
+      // Never earlier than the line before it, even if the song was rewound
+      t.times.push(Math.max(this.player.positionMs(), t.times.at(-1) ?? 0));
+    }
+    this._paintTap();
+  }
+
+  finishTapSync() {
+    const t = this.tap;
+    if (t && t.times.length >= 2 && this.textEl) {
+      this.textEl.value = buildLrc(t.lines, t.times);
+      if (t.times.length < t.lines.length) this.notify(`Timed ${t.times.length} of ${t.lines.length} lines. The rest were left out.`, 'info');
+    }
+    this._showTap(false);
+    this._syncType();
+    this.btnSave?.focus({ preventScroll: true });
+  }
+
+  _showTap(on) {
+    if (!on) this.tap = null;
+    this.tapEl?.classList.toggle('hidden', !on);
+    this.mainEl?.classList.toggle('hidden', on);
+    this.footerEl?.classList.toggle('hidden', on);
+  }
+
+  _paintTap() {
+    const t = this.tap;
+    if (!t || !this.tapLinesEl) return;
+    const at = t.times.length;
+    this.tapLinesEl.replaceChildren(...t.lines.map((text, i) => {
+      const row = document.createElement('div');
+      row.className = `tap-sync-line${i < at ? ' is-done' : (i === at && t.started ? ' is-next' : '')}`;
+      row.textContent = text;
+      return row;
+    }));
+    this.tapLinesEl.children[Math.min(at, t.lines.length - 1)]?.scrollIntoView({ block: 'center' });
+    const all = at >= t.lines.length;
+    if (this.btnTap) {
+      this.btnTap.textContent = !t.started ? 'Start the song' : (all ? 'All lines timed' : 'Tap when this line starts');
+      this.btnTap.disabled = all;
+    }
+    if (this.btnTapUndo) this.btnTapUndo.disabled = at === 0;
+    if (this.btnTapDone) {
+      this.btnTapDone.textContent = at >= 2 ? 'Use this timing' : 'Back';
+      this.btnTapDone.classList.toggle('btn-primary', all);
+      this.btnTapDone.classList.toggle('btn-ghost', !all);
+    }
   }
 
   async save() {
@@ -326,7 +448,7 @@ export class UserLyricsDialog {
     this._busy = true;
     try {
       await this.store.delete(this.existing.id);
-      this.notify('Your lyrics were removed. LyricWave will look them up on LRCLIB again.', 'info');
+      this.notify('Your lyrics were removed. LyricWave will look for them online again.', 'info');
       const track = this.track;
       this.close();
       this.onSaved(track);

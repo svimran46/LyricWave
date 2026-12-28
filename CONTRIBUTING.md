@@ -34,7 +34,7 @@ Never commit `.env` or any API keys. Spotify and Last.fm setup is in
 - `spotify-source.js`, `lastfm.js`, `phone-source.js`: "now playing" sources
 - `functions/`: Cloudflare Pages Functions (server side)
 - `desktop/`: Electron app · `android/`: Android (TWA) wrapper
-- `vendor/projectm/`: projectM visualizer (LGPL-2.1, keep its licence files)
+- `scripts/build-web.mjs`: copies only the app's own files to `dist/web/` for publishing
 
 ## Testing your change
 

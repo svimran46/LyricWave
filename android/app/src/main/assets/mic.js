@@ -130,6 +130,8 @@ export class MicSource {
     this.autoRelistenEnabled = false;
     this.autoRelistenTimer = null;
     this.autoRelistenIntervalMs = 2 * 60 * 1000;
+    this.matchedAt = 0;
+    this.trackEndsAt = 0; // 0 = unknown
     // Recognition provider override ('shazam', 'acrcloud', 'audd')
     this.provider = options.provider || (typeof localStorage !== 'undefined' ? localStorage.getItem('lyricwave_recognition_provider') : null) || null;
 
@@ -353,7 +355,7 @@ export class MicSource {
       if (remaining !== shown) {
         shown = remaining;
         this.onCountdown(remaining, total);
-        if (this.isListening && remaining > 0) this.onStatusChange(`Listening to room audio (${remaining}s)...`, 'working');
+        if (this.isListening && remaining > 0) this.onStatusChange(`Listening for the song...`, 'working');
       }
     };
     tick();
@@ -379,12 +381,12 @@ export class MicSource {
       }
       if (this.maxVolumeObserved > 0 && this.maxVolumeObserved < SILENCE_LEVEL) {
         if (!isLast) continue;
-        this.failWith('The recorded audio was too quiet to detect music. Please bring your device closer to the music speaker and try again.', 'too_quiet');
+        this.failWith('It was too quiet to hear the song. Move closer to the speaker and try again.', 'too_quiet');
         return;
       }
 
       const captureEndAt = nowMs() - (PROCESSOR_BUFFER / this.captureRate) * 1000;
-      this.onStatusChange(isLast ? 'Analyzing audio fingerprint...' : `Matching (${attempts[a]}s sample)...`, 'working');
+      this.onStatusChange(isLast ? 'Matching the song...' : `Matching the song...`, 'working');
       try {
         const float = this.snapshotPcm(MAX_SIGNATURE_SECONDS);
         const pcm = await toPcm16k(float, this.captureRate);
@@ -405,7 +407,7 @@ export class MicSource {
       } catch (err) {
         if (!alive()) return;
         lastError = err && err.isTimeout
-          ? { message: 'Recognition request timed out. The server or connection took too long to respond.', type: 'timeout' }
+          ? { message: 'That took too long. Check your connection and try again.', type: 'timeout' }
           : { message: `Recognition failed: ${err && err.message ? err.message : err}`, type: 'network' };
       }
     }
@@ -415,7 +417,7 @@ export class MicSource {
     if (lastError && !lastResult) {
       this.failWith(lastError.message, lastError.type);
     } else {
-      this.failWith('No song match found. Make sure recognizable music is playing and try again.', 'no_match');
+      this.failWith('Couldn’t find that song. Try again when the singing is clear, or search for it by name.', 'no_match');
     }
   }
 
@@ -519,6 +521,8 @@ export class MicSource {
     });
 
     this.currentTrack = track;
+    this.matchedAt = nowMs();
+    this._noteTrackEnd();
     this.onStatusChange(`Identified: ${track.title} by ${track.artist}`, 'success');
     this.onIdentified(track);
     this.onTrackChange(track);
@@ -589,19 +593,38 @@ export class MicSource {
     }
   }
 
+  /** The real song length, once the lyrics service knows it (the recognizer often doesn't say). */
+  setDuration(sec) {
+    if (!this.currentTrack || !(sec > 0)) return;
+    this.currentTrack.duration = sec;
+    this.currentTrack.durationEstimated = false;
+    this._noteTrackEnd();
+    this.scheduleAutoRelisten();
+  }
+
+  _noteTrackEnd() {
+    const t = this.currentTrack;
+    const known = t && t.hasOffset && !t.durationEstimated && t.duration > 0;
+    this.trackEndsAt = known ? this.matchedAt + (t.duration - (t.position || 0)) * 1000 : 0;
+  }
+
   /**
-   * Schedule next auto re-listen after 2 minutes
+   * Schedule the next auto re-listen
    */
   scheduleAutoRelisten() {
     this.clearAutoRelisten();
     if (!this.autoRelistenEnabled) return;
+    // Listen again when the song should be over, or after two minutes if that comes first
+    // (the listener may have skipped to another song).
+    const leftMs = this.trackEndsAt ? this.trackEndsAt - nowMs() + 3000 : Infinity;
+    const delay = Math.min(this.autoRelistenIntervalMs, leftMs > 15000 ? leftMs : Infinity);
     this.autoRelistenTimer = setTimeout(() => {
       this.autoRelistenTimer = null;
       if (!this.isListening && this.currentTrack && this.autoRelistenEnabled) {
-        this.onStatusChange('Auto re-checking music in room...', 'working');
+        this.onStatusChange('Listening again...', 'working');
         this.start();
       }
-    }, this.autoRelistenIntervalMs);
+    }, delay);
   }
 
   /**

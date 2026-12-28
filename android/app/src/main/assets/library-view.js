@@ -172,7 +172,7 @@ export class LibraryView {
 
   setMode(mode) {
     const prev = this.mode;
-    this.mode = ['artists', 'free', 'playlists'].includes(mode) ? mode : 'songs';
+    this.mode = ['artists', 'free', 'playlists', 'favorites'].includes(mode) ? mode : 'songs';
     if (this.playlists) {
       this.playlists.openId = null;
       this.playlists.query = this.mode === 'playlists' ? this.query : '';
@@ -202,7 +202,7 @@ export class LibraryView {
     if (this.subtitle) {
       this.subtitle.textContent = this.mode === 'free'
         ? 'Openly licensed songs you can play in full. Every song shows its license and credit.'
-        : 'Every song you play, matched to open music data. Tap a song for synced lyrics.';
+        : (this.mode === 'favorites' ? 'Songs you marked with the heart.' : 'Every song you play, saved on this device.');
     }
     this.render();
   }
@@ -246,11 +246,15 @@ export class LibraryView {
         this.renderArtist(artist, tracks, new Set(known.map((a) => a.id)));
         return;
       }
-      const [songs, artists] = await Promise.all([store.songs({ query: this.mode === 'songs' ? this.query : '' }), store.artists({ query: this.mode === 'artists' ? this.query : '' })]);
+      const [songs, artists] = await Promise.all([store.songs({ query: this.mode === 'artists' ? '' : this.query }), store.artists({ query: this.mode === 'artists' ? this.query : '' })]);
       if (token !== this.renderToken) return;
       const total = (await store.allTracks()).length;
       if (token !== this.renderToken) return;
       if (this.countTag) this.countTag.textContent = formatCount(total, 'song', 'songs');
+      if (this.mode === 'favorites') {
+        this.renderSongList(songs.filter((r) => r.favoritedAt).sort((a, b) => b.favoritedAt - a.favoritedAt), total, 'Your favourites');
+        return;
+      }
       if (this.mode === 'artists') this.renderArtistList(artists, total);
       else this.renderSongList(songs, total);
     } catch (err) {
@@ -261,10 +265,16 @@ export class LibraryView {
 
   emptyHtml(total) {
     const { escapeHtml } = this.h;
+    if (this.mode === 'favorites' && !this.query.trim()) {
+      return `<div class="charts-empty-state library-empty">
+        <p><strong>No favourites yet.</strong></p>
+        <p>Open a song and tap the heart to keep it here.</p>
+      </div>`;
+    }
     if (total === 0) {
       return `<div class="charts-empty-state library-empty">
         <p><strong>Your library is empty.</strong></p>
-        <p>Every song you play in LyricWave is added here and matched to MusicBrainz, the open music encyclopedia.</p>
+        <p>Songs you play in LyricWave are saved here.</p>
         <p>Looking for songs to play? Try <strong>Free music</strong> for openly licensed tracks.</p>
       </div>`;
     }
@@ -278,22 +288,22 @@ export class LibraryView {
     const sub = row.openTrack ? openTrackSubline(row) : [row.album, year].filter(Boolean).join(' · ');
     const playLabel = row.openTrack
       ? `Play song: ${row.title} by ${row.artist}, ${badge.text}`
-      : `Play synced lyrics: ${row.title} by ${row.artist}`;
+      : `Show lyrics: ${row.title} by ${row.artist}`;
     return `
       ${mediaThumbHtml(rowArtUrl(row), 'chart', icon('music'), 48, 48)}
       <div class="chart-song-meta">
         <div class="chart-song-title" title="${escapeHtml(row.title)}">${escapeHtml(row.title)}</div>
         <div class="chart-song-artist" title="${escapeHtml(row.artist)}">${escapeHtml(row.artist)}</div>
         <div class="chart-song-tag-row">
-          <span class="library-badge library-badge--${badge.tone}" title="${escapeHtml(row.attribution || '')}">${badge.tone === 'open' || badge.tone === 'free' ? icon('check', 'sm') : ''}${escapeHtml(badge.text)}</span>
+          ${row.openTrack ? `<span class="library-badge library-badge--${badge.tone}" title="${escapeHtml(row.attribution || '')}">${icon('check', 'sm')}${escapeHtml(badge.text)}</span>` : ''}
           ${sub ? `<span class="library-sub">${escapeHtml(sub)}</span>` : ''}
         </div>
       </div>
       <div class="chart-song-action${row.openTrack && this.onAddToPlaylist ? ' free-actions' : ''}">
         ${row.openTrack && this.onAddToPlaylist ? this.addToPlaylistButtonHtml(row) : ''}
         <button class="btn-chart-play btn-chart-play--icon" type="button" aria-label="${escapeHtml(playLabel)}">
-          ${icon('play', 'sm')}
-          <span class="btn-label">Play</span>
+          ${icon(row.openTrack ? 'play' : 'file-text', 'sm')}
+          <span class="btn-label">${row.openTrack ? 'Play' : 'Lyrics'}</span>
         </button>
       </div>`;
   }
@@ -334,18 +344,18 @@ export class LibraryView {
     list.appendChild(fragment);
   }
 
-  renderSongList(songs, total) {
+  renderSongList(songs, total, label = 'Your free songs') {
     if (!songs.length) {
       this.container.innerHTML = this.emptyHtml(total);
       return;
     }
     this.container.innerHTML = '';
     const playable = songs.filter((r) => r.openTrack);
-    if (playable.length) this.container.appendChild(this.playAllButton(playable, `Play free songs (${playable.length})`, 'Your free songs'));
+    if (playable.length) this.container.appendChild(this.playAllButton(playable, `Play free songs (${playable.length})`, label));
     const list = document.createElement('div');
     list.className = 'library-list';
     list.setAttribute('role', 'list');
-    this.appendSongRows(list, songs);
+    this.appendSongRows(list, songs, label);
     list.querySelectorAll('.library-song-card').forEach((el) => el.setAttribute('role', 'listitem'));
     this.container.appendChild(list);
   }

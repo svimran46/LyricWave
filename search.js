@@ -5,124 +5,131 @@
  * accurate song durations, artist names, and album metadata.
  */
 
+import { cleanArtist, coreTitle, sameArtist, sameSong, scoreSong, withoutArtistPrefix } from './song-match.js';
+
 const ITUNES_SEARCH_URL = 'https://itunes.apple.com/search';
 const LRCLIB_SEARCH_URL = 'https://lrclib.net/api/search';
 
+const LRCLIB_HEADERS = {
+  'Lrclib-Client': 'LyricWave/2.0.0 (https://github.com/svimran46/LyricWave)'
+};
+
+const bigArt = (url) => String(url || '').replace('100x100bb', '600x600bb');
+
+/** One query against the iTunes store; [] when it fails. */
+async function searchStore(term, limit, country) {
+  const params = new URLSearchParams({ term, entity: 'song', limit: String(limit) });
+  if (/^[a-z]{2}$/i.test(country || '')) params.set('country', country.toUpperCase());
+  try {
+    const res = await fetch(`${ITUNES_SEARCH_URL}?${params.toString()}`);
+    const data = res.ok ? await res.json() : null;
+    return Array.isArray(data?.results) ? data.results : [];
+  } catch (err) {
+    console.warn('iTunes search error:', err);
+    return [];
+  }
+}
+
 /**
- * Searches for tracks matching a user query across iTunes and LRCLIB.
- * Returns Array<{ id, title, artist, album, albumArt, durationMs, source }>
+ * Searches for tracks matching a user query across iTunes and LRCLIB, best match first and each
+ * song listed once.
+ * Returns Array<{ id, title, artist, album, albumArt, durationMs, source }>.
+ * Throws when neither service answered, so the UI can say so instead of "no results".
+ * @param {{ country?: string }} [opts] two-letter store country
  */
-export async function searchTracks(query, limit = 8) {
+export async function searchTracks(query, limit = 8, { country = '' } = {}) {
   if (!query || typeof query !== 'string' || !query.trim()) {
     return [];
   }
 
   // Validate and clamp search query length (prevent oversized or malformed payloads)
   const cleanQuery = query.trim().slice(0, 100);
-  if (cleanQuery.length === 0) {
-    return [];
-  }
-
   const clampedLimit = Math.max(1, Math.min(25, Number(limit) || 8));
-  const results = [];
-  const seenKeys = new Set();
 
-  const normalizeKey = (t, a) => `${(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()}__${(a || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()}`;
-
-  const LRCLIB_HEADERS = {
-    'Lrclib-Client': 'LyricWave/1.0.0 (https://github.com/lyricwave)'
-  };
-
-  // 1. Concurrently query iTunes (for high-res artwork & audio preview) and LRCLIB (for confirmed lyrics)
-  const itunesParams = new URLSearchParams({
-    term: cleanQuery,
-    entity: 'song',
-    limit: clampedLimit.toString()
-  });
-
-  const lrcParams = new URLSearchParams({ q: cleanQuery });
-
-  const itunesPromise = fetch(`${ITUNES_SEARCH_URL}?${itunesParams.toString()}`)
-    .then(r => r.ok ? r.json() : null)
-    .catch(err => {
-      console.warn('iTunes search error:', err);
-      return null;
-    });
-
-  const lrcPromise = fetch(`${LRCLIB_SEARCH_URL}?${lrcParams.toString()}`, { headers: LRCLIB_HEADERS })
-    .then(r => r.ok ? r.json() : null)
-    .catch(err => {
+  let lrcFailed = false;
+  const lrcPromise = fetch(`${LRCLIB_SEARCH_URL}?${new URLSearchParams({ q: cleanQuery })}`, { headers: LRCLIB_HEADERS })
+    .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+    .catch((err) => {
       console.warn('LRCLIB search error:', err);
-      return null;
+      lrcFailed = true;
+      return [];
     });
+  const [storeRows, lrcData] = await Promise.all([searchStore(cleanQuery, 25, country), lrcPromise]);
+  if (lrcFailed && storeRows.length === 0) throw new Error('Search services are unreachable');
 
-  const [itunesData, lrcData] = await Promise.all([itunesPromise, lrcPromise]);
+  const store = storeRows.filter((i) => i.trackName && i.artistName).map((item, rank) => ({
+    id: `itunes_${item.trackId}`,
+    title: item.trackName,
+    artist: item.artistName,
+    album: item.collectionName || '',
+    albumArt: bigArt(item.artworkUrl100),
+    durationMs: item.trackTimeMillis || 0,
+    previewUrl: item.previewUrl || null,
+    source: 'search',
+    rank
+  }));
 
-  // Index iTunes artwork and audio preview metadata
-  const artMap = new Map();
-  if (itunesData && Array.isArray(itunesData.results)) {
-    for (const item of itunesData.results) {
-      const k = normalizeKey(item.trackName, item.artistName);
-      const highResArt = (item.artworkUrl100 || '').replace('100x100bb', '600x600bb');
-      if (!artMap.has(k)) {
-        artMap.set(k, {
-          albumArt: highResArt || item.artworkUrl100 || '',
-          previewUrl: item.previewUrl || null,
-          collectionName: item.collectionName || ''
-        });
-      }
-    }
+  const candidates = [];
+  for (const item of Array.isArray(lrcData) ? lrcData : []) {
+    if (!item?.trackName || !item?.artistName) continue;
+    const song = { title: item.trackName, artist: item.artistName };
+    const match = store.find((s) => sameSong(s, song));
+    candidates.push({
+      id: `lrclib_${item.id}`,
+      lrclibId: item.id,
+      // The store's spelling is the clean one ("Perfect", not "Ed Sheeran - Perfect")
+      title: match?.title || withoutArtistPrefix(item.trackName, item.artistName),
+      artist: match?.artist || cleanArtist(item.artistName),
+      album: match?.album || item.albumName || '',
+      albumArt: match?.albumArt || '',
+      durationMs: (item.duration || 0) * 1000,
+      previewUrl: match?.previewUrl || null,
+      syncedLyrics: item.syncedLyrics || null,
+      plainLyrics: item.plainLyrics || null,
+      instrumental: item.instrumental || false,
+      hasSynced: Boolean(item.syncedLyrics),
+      source: 'search',
+      rank: match ? match.rank : -1,
+      // Of several uploads of one song, the one as long as the released recording is timed right
+      offBy: match?.durationMs ? Math.abs(match.durationMs - (item.duration || 0) * 1000) : 0
+    });
   }
+  candidates.push(...store);
 
-  // 2. Prioritize LRCLIB tracks (guaranteed to have lyrics available)
-  if (Array.isArray(lrcData)) {
-    for (const item of lrcData) {
-      const key = `${item.trackName}__${item.artistName}`.toLowerCase();
-      if (!seenKeys.has(key) && results.length < clampedLimit) {
-        seenKeys.add(key);
-        const normK = normalizeKey(item.trackName, item.artistName);
-        const matchedItunes = artMap.get(normK) || null;
-        results.push({
-          id: `lrclib_${item.id}`,
-          lrclibId: item.id,
-          title: item.trackName,
-          artist: item.artistName,
-          album: item.albumName || matchedItunes?.collectionName || '',
-          albumArt: matchedItunes?.albumArt || '',
-          durationMs: (item.duration || 0) * 1000,
-          previewUrl: matchedItunes?.previewUrl || null,
-          syncedLyrics: item.syncedLyrics || null,
-          plainLyrics: item.plainLyrics || null,
-          instrumental: item.instrumental || false,
-          hasSynced: Boolean(item.syncedLyrics),
-          source: 'search'
-        });
-      }
+  const hitsFor = (song) => store.filter((s) => sameArtist(s.artist, song.artist)).length;
+  const scored = candidates
+    .map((song) => ({ song, score: scoreSong(song, cleanQuery, song.rank, hitsFor(song)) - Math.min(20, (song.offBy || 0) / 1500) }))
+    .sort((a, b) => b.score - a.score);
+
+  const results = [];
+  for (const { song } of scored) {
+    if (results.length >= clampedLimit) break;
+    const twin = results.find((r) => sameSong(r, song));
+    if (twin) {
+      // Same song from the other service: keep one row, but remember that synced lyrics exist
+      if (song.hasSynced) twin.hasSynced = true;
+      if (!twin.albumArt) twin.albumArt = song.albumArt;
+      continue;
     }
+    const { rank, offBy, ...track } = song;
+    results.push(track);
   }
-
-  // 3. Augment with remaining iTunes tracks that weren't in LRCLIB results
-  if (itunesData && Array.isArray(itunesData.results)) {
-    for (const item of itunesData.results) {
-      const key = `${item.trackName}__${item.artistName}`.toLowerCase();
-      if (!seenKeys.has(key) && results.length < clampedLimit) {
-        seenKeys.add(key);
-        const highResArt = (item.artworkUrl100 || '').replace('100x100bb', '600x600bb');
-        results.push({
-          id: `itunes_${item.trackId}`,
-          title: item.trackName,
-          artist: item.artistName,
-          album: item.collectionName || '',
-          albumArt: highResArt || item.artworkUrl100 || '',
-          durationMs: item.trackTimeMillis || 0,
-          previewUrl: item.previewUrl || null,
-          source: 'search'
-        });
-      }
-    }
-  }
-
   return results;
+}
+
+const artCache = new Map();
+
+/** Cover art for a song that came without one ('' when the store doesn't have it). Never throws. */
+export async function findAlbumArt(track, { country = '' } = {}) {
+  if (!track?.title || !track?.artist) return '';
+  const key = `${track.artist}__${track.title}`.toLowerCase();
+  if (artCache.has(key)) return artCache.get(key);
+  const term = `${track.artist} ${coreTitle(track.title, track.artist)}`.slice(0, 100);
+  const rows = await searchStore(term, 10, country);
+  const hit = rows.find((r) => sameSong({ title: r.trackName, artist: r.artistName }, track));
+  const url = bigArt(hit?.artworkUrl100);
+  if (rows.length) artCache.set(key, url);
+  return url;
 }
 
 /**

@@ -1,6 +1,8 @@
 /**
  * Cloudflare Pages Function - Music News Feed API
  * Endpoint: GET /api/news
+ * The app no longer has a News page. This stays only for Android installs that haven't updated yet;
+ * delete it once they have.
  * 
  * Aggregates fresh music headlines from NME and Rolling Stone.
  * Parses titles, links, high-res images, categories, publication dates, and clean snippets.
