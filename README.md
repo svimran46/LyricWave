@@ -14,6 +14,7 @@ LyricWave features a source-agnostic architecture coordinating 4 input methods:
    - Tap "Listen": recognition is tried after 4, 8 and 12 seconds of room audio and stops at the first match.
    - The **Shazam fingerprint is computed on the device** (`shazam-core.js`, byte-identical to SongRec/shazamio, pinned by `test-shazam.js`). Only the few-KB signature is sent; the desktop app asks Shazam directly from its main process, everything else goes through `/api/recognize`, which only proxies it.
    - `/api/recognize` walks a provider chain: Shazam (no keys), then ACRCloud / AudD when their credentials are configured. A clean "no match" is a normal 200 answer.
+   - `/api/lyrics` is asked when LRCLIB has no synced lyrics: Musixmatch (only when `MUSIXMATCH_API_KEY` is set), then NetEase Cloud Music and Lyrics.ovh.
    - Automatic delay & RTT compensation calculates the exact playback position in the song.
    - Optional auto re-listen (near the end of the song, or every 2 minutes when its length is unknown) and Re-sync button to catch song changes.
    - Complete hardware privacy: in-memory analysis only, audio is never logged or stored, and microphone streams are immediately closed.
@@ -32,9 +33,11 @@ LyricWave features a source-agnostic architecture coordinating 4 input methods:
    - Direct Spotify Connect integration via browser-side OAuth 2.0 PKCE.
    - Sub-second drift detection and latency compensation.
 
+4b. **📱 Now (Android app)**: follows any music app on the phone. Lyrics also float over other apps, on the lock screen, in a widget and from two Quick Settings
+   tiles (Java: `LiveLyrics`, `FloatingLyrics`, `LyricsNotifier`, `LyricsWidget`; page side: `android-app.js`). `LyricWave.apk` updates itself from the `twa-latest` release.
 5. **🖥️ This PC (desktop app)**: follows whatever the OS media controls show (Windows SMTC, Spotify/Music on macOS, MPRIS via `playerctl` on Linux) with the exact position, like the Android "Phone" tab.
 
-6. **🕺 Fullscreen visuals**: pixel dancers or beat-reactive light rings around the lyrics (`pixel-dancers.js`, `visuals.js`).
+6. **🎨 Fullscreen visuals**: ten visualizers to choose from (`visualizers.js`, `song-visuals.js`). The Loom, Constellation, Living Sky and Lyric Garden are drawn from the words of the song; Dreamscape uses [Butterchurn](https://github.com/jberg/butterchurn) (MIT). Beat Lights has its own module (`visuals.js`).
 
 7. **📼 OLED Lyrics Reel Visualizer**:
    - 60fps canvas sine waves following song position with amplitude pulse on line changes.
@@ -192,3 +195,5 @@ or [`help wanted`](https://github.com/svimran46/LyricWave/labels/help%20wanted).
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+The Gold light lyric style uses `icons/lumen.woff2`, a condensed subset of [Gloock](https://github.com/duartp/gloock) under the SIL Open Font License (`icons/lumen-OFL.txt`).

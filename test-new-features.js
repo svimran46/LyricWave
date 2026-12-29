@@ -93,7 +93,7 @@ console.log('--- Published files ---');
 const files = webFiles();
 const modules = readdirSync('.').filter((f) => f.endsWith('.js') && !f.startsWith('test-') && !['create-icons.js', 'playwright.config.js'].includes(f));
 assert(modules.every((f) => files.includes(f)), `Every app module is published and works offline (${modules.filter((f) => !files.includes(f)).join() || 'all'})`);
-assert(!files.some((f) => /^(android|desktop|docs|tests|scripts|README)/.test(f)), 'Repository files are not published');
+assert(!files.some((f) => /^((android|desktop|docs|tests|scripts)\/|README)/.test(f)), 'Repository files are not published');
 const csp = readFileSync('_headers', 'utf8');
 assert(csp.includes('https://api.fontshare.com') && csp.includes('https://cdn.fontshare.com'), 'The main font is allowed by the security policy');
 

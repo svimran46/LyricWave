@@ -83,3 +83,85 @@ export function scoreSong(song, query, storeRank = -1, artistHits = 0) {
   else if (song.plainLyrics) score += 3;
   return score - variantPenalty(song, query) * 22;
 }
+
+// ---------------------------------------------------------------------
+// Finding lyrics for badly written names (YouTube uploads, slowed edits, swapped fields)
+// ---------------------------------------------------------------------
+
+const SPEED_EDIT_RE = /\b(?:slowed|sped[\s-]*up|speed[\s-]*up|nightcore|daycore|reverb)\b/i;
+const NOISE_WORDS = 'slowed|reverb|sped[\\s-]*up|speed[\\s-]*up|nightcore|daycore|lo-?\\s?fi|8d|bass boosted|official|lyrics?|lyrical|audio|video|visuali[sz]er|mv|hd|hq|4k|full song|remaster(?:ed)?|deluxe|bonus|live|acoustic|version|edit|remix|flip|mix|feat\\.?|ft\\.?|featuring|with|from';
+const NOISE_BRACKET_RE = new RegExp(`\\s*[(\\[【][^)\\]】]*\\b(?:${NOISE_WORDS})(?![\\p{L}\\p{N}])[^)\\]】]*[)\\]】]`, 'giu');
+const NOISE_TAIL_RE = new RegExp(`\\s+[-–—]\\s+(?:\\S+\\s+){0,3}?(?:${NOISE_WORDS})(?![\\p{L}\\p{N}])(?:(?!\\s[-–—]\\s).)*$`, 'iu');
+const PLAIN_TAIL_RE = /\s+(?:slowed(?:\s*(?:\+|and|&|x|n)?\s*reverb(?:ed)?)?|sped[\s-]*up|nightcore|lyrics?(?:\s+video)?|official\s+(?:music\s+)?(?:video|audio))$/i;
+
+/** True for "slowed", "sped up", "nightcore" edits: the song doesn't run at its normal speed. */
+export function isSpeedEdit(title) {
+  return SPEED_EDIT_RE.test(String(title || ''));
+}
+
+/** "Yellow (Official Video) | 4K" -> "Yellow". Never returns an empty title. */
+export function plainTitle(title) {
+  const raw = String(title || '').trim();
+  let t = raw.replace(NOISE_BRACKET_RE, ' ').replace(/\s+[|•].*$/, '').replace(/\s+(?:feat\.?|ft\.?|featuring)\s.*$/i, '');
+  t = t.replace(NOISE_TAIL_RE, '').replace(PLAIN_TAIL_RE, '').replace(/\s+/g, ' ').trim();
+  return t || raw;
+}
+
+/**
+ * The names a song may really have, most likely first: the cleaned title, "Artist - Title" uploads
+ * taken apart, each credited artist, the recognizer's other names, and title/artist swapped.
+ * @returns {{title:string, artist:string}[]}
+ */
+export function songGuesses(track, max = 6) {
+  const out = [];
+  const add = (title, artist) => {
+    const g = { title: plainTitle(title), artist: cleanArtist(artist) };
+    if (!words(g.title)) return;
+    const key = `${words(g.title)}__${words(g.artist)}`;
+    if (!out.some((o) => `${words(o.title)}__${words(o.artist)}` === key)) out.push(g);
+  };
+  const title = String(track?.title || '');
+  const artist = cleanArtist(track?.artist || track?.artists || '');
+  const names = splitArtists(artist);
+  const cleaned = plainTitle(title);
+  const parts = cleaned.split(/\s+[-–—]\s+/).map((p) => p.trim()).filter(Boolean);
+  if (parts.length === 2) {
+    if (sameArtist(parts[1], artist)) add(parts[0], parts[1]);
+    else {
+      add(parts[1], parts[0]);
+      if (!sameArtist(parts[0], artist)) add(parts[0], parts[1]);
+    }
+  }
+  add(cleaned, names[0] || artist);
+  for (const n of names.slice(1, 3)) add(cleaned, n);
+  for (const c of Array.isArray(track?.lookupCandidates) ? track.lookupCandidates.slice(0, 4) : []) {
+    if (c?.title) add(c.title, splitArtists(c.artist || '')[0] || c.artist || '');
+  }
+  if (artist && parts.length === 1) add(names[0] || artist, cleaned);
+  return out.slice(0, max);
+}
+
+const OTHER_RECORDING_RE = /\b(?:inst|instrumental|karaoke|off vocal)\b/i;
+
+/**
+ * How well a found song fits a guess: 0 exact, 1 same words with extras, -1 a different song.
+ * The artist always has to agree, either in its own field or inside the title.
+ */
+export function songFit(guess, row) {
+  const want = words(guess.title);
+  const wantArtist = words(guess.artist);
+  const rowTitle = String(row?.title || '');
+  const rowArtist = String(row?.artist || '');
+  if (!want || !wantArtist || !rowTitle) return -1;
+  if (OTHER_RECORDING_RE.test(rowTitle) && !OTHER_RECORDING_RE.test(guess.title)) return -1;
+  const have = words(plainTitle(withoutArtistPrefix(rowTitle, rowArtist)));
+  if (have === `${wantArtist} ${want}` || have === `${want} ${wantArtist}`) return 0;
+  const artistField = ` ${words(rowArtist)} `;
+  const [short, long] = artistField.trim().length < wantArtist.length ? [artistField.trim(), ` ${wantArtist} `] : [wantArtist, artistField];
+  const artistOk = artistField.trim() === wantArtist || sameArtist(guess.artist, rowArtist) || (short.length >= 3 && long.includes(` ${short} `));
+  if (!artistOk) return -1;
+  if (have === want || coreTitle(rowTitle, rowArtist) === coreTitle(guess.title, guess.artist)) return 0;
+  const [a, b] = have.length < want.length ? [have, want] : [want, have];
+  const ca = a.split(' ').length;
+  return a.length >= 4 && (ca >= 2 || b.split(' ').length <= 2) && ` ${b} `.includes(` ${a} `) ? 1 : -1;
+}

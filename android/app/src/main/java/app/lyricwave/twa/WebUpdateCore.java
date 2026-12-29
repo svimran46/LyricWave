@@ -99,6 +99,18 @@ final class WebUpdateCore {
         return Decision.INSTALL;
     }
 
+    static String sha256Hex(byte[] data) {
+        try {
+            StringBuilder hex = new StringBuilder();
+            for (byte b : java.security.MessageDigest.getInstance("SHA-256").digest(data)) {
+                hex.append(Character.forDigit((b >> 4) & 0xF, 16)).append(Character.forDigit(b & 0xF, 16));
+            }
+            return hex.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e); // every Android version has SHA-256
+        }
+    }
+
     static String sha256Hex(File file) throws IOException {
         MessageDigest md;
         try {

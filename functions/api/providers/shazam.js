@@ -71,7 +71,13 @@ export class ShazamProvider extends RecognitionProvider {
     const timer = controller ? setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS) : null;
     let response;
     try {
-      response = await doFetch(url, { ...init, signal: controller ? controller.signal : undefined });
+      const signal = controller ? controller.signal : undefined;
+      response = await doFetch(url, { ...init, signal });
+      // Shazam turns requests away in short bursts; one retry a second later usually gets through
+      if (response.status === 429 || response.status >= 500) {
+        await new Promise((r) => setTimeout(r, 1000 + Math.random() * 500));
+        response = await doFetch(url, { ...init, signal });
+      }
     } catch (err) {
       throw new Error(err && err.name === 'AbortError' ? 'Shazam did not answer in time.' : `Shazam request failed: ${err.message}`);
     } finally {

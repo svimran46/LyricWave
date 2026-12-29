@@ -175,6 +175,10 @@ export function normalizeNowPlaying(data) {
   if (typeof data.confidence === 'number') {
     res.confidence = data.confidence;
   }
+  // Slowed / sped-up edits recognised by the microphone run at another speed than the song itself
+  if (Number(data.playbackRate) >= 0.5 && Number(data.playbackRate) <= 2 && Number(data.playbackRate) !== 1) {
+    res.playbackRate = Number(data.playbackRate);
+  }
   if (data.spotifyId) {
     res.spotifyId = String(data.spotifyId);
   }

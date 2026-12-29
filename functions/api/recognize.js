@@ -15,15 +15,15 @@
  * - Never logs or stores raw audio samples to disk, console, or cache.
  */
 
-import { getProviderChain } from './providers/index.js';
+import { getProviderChain, hasAudioBackup } from './providers/index.js';
 import { isValidSignatureUri } from '../../shazam-core.js';
 
 // Max allowed sample size: strictly 1 MB (~1,048,576 bytes)
 const MAX_SAMPLE_SIZE_BYTES = 1 * 1024 * 1024;
 
-// Per-IP rate limiter (10 recognition requests per minute per IP to protect upstream quota/cost)
+// Per-IP rate limiter (20 recognition requests per minute per IP to protect upstream quota/cost)
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
-const MAX_REQUESTS_PER_WINDOW = 10;
+const MAX_REQUESTS_PER_WINDOW = 20;
 const ipRateMap = new Map();
 
 function isRateLimited(clientIp) {
@@ -229,7 +229,7 @@ export async function onRequestPost({ request, env }) {
   }
 
   if (noMatch) {
-    return jsonOk({ ...noMatch, success: false, triedProviders: chain.map((p) => p.name) }, corsHeaders);
+    return jsonOk({ ...noMatch, success: false, triedProviders: chain.map((p) => p.name), backupAvailable: !hasAudio && hasAudioBackup(env) }, corsHeaders);
   }
 
   // Every provider errored. 429 upstream -> tell the client to back off; otherwise a gateway error.

@@ -1,3 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">LyricWave</string>
+    <string name="live_loading">Finding lyrics…</string>
+    <string name="live_none">No timed lyrics for this song</string>
+    <string name="live_offline">No internet. Trying again soon</string>
+    <string name="channel_lyrics">Lyrics while music plays</string>
+    <string name="channel_lyrics_about">The current line in the notification shade and on the lock screen. No sound.</string>
+    <string name="float_name">Floating lyrics. Tap for buttons, drag to move.</string>
+    <string name="float_smaller">Smaller text</string>
+    <string name="float_bigger">Bigger text</string>
+    <string name="float_lock">Lock: touches go through to the app underneath</string>
+    <string name="float_unlock">Unlock window</string>
+    <string name="float_open">Open LyricWave</string>
+    <string name="float_close">Close floating lyrics</string>
+    <string name="float_locked_hint">Locked. Unlock it with the Floating lyrics button in Quick Settings.</string>
+    <string name="float_closed_hint">Floating lyrics are off. Turn them on again in LyricWave or Quick Settings.</string>
+    <string name="previous_song">Previous song</string>
+    <string name="next_song">Next song</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="tile_identify">Identify song</string>
+    <string name="tile_floating">Floating lyrics</string>
+    <string name="shortcut_search">Search lyrics</string>
+    <string name="widget_about">The song playing and the line being sung</string>
+    <string name="widget_idle">Play a song in any music app</string>
+    <string name="widget_setup">Open LyricWave and turn on Notification access</string>
+    <string name="share_label">Find lyrics</string>
 </resources>

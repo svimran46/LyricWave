@@ -112,23 +112,34 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      # What the app downloads for its own updates (AppUpdater.java)
+      - name: Prepare App Update
+        if: github.ref == 'refs/heads/main' && steps.keystore.outputs.available == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          out=android/app/build/outputs/apk/release
+          cp "$out/app-release.apk" release/LyricWave.apk
+          jq -n \
+            --argjson code "$(jq '.elements[0].versionCode' "$out/output-metadata.json")" \
+            --arg name "$(jq -r '.elements[0].versionName' "$out/output-metadata.json")" \
+            --arg sha "$(sha256sum release/LyricWave.apk | cut -d' ' -f1)" \
+            --argjson size "$(stat -c %s release/LyricWave.apk)" \
+            '{versionCode: $code, versionName: $name, sha256: $sha, size: $size}' > release/lyricwave-app.json
+          cat release/lyricwave-app.json
+
       - name: Create or Update GitHub Release
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && steps.keystore.outputs.available == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: twa-latest
-          name: "LyricWave Standalone Android App & Play Store Bundle (Latest)"
+          name: "LyricWave for Android"
           body: |
-            ## 🎵 LyricWave Standalone Android Native App
+            **Download `LyricWave.apk`** and open it on your phone (Android 8 or newer).
+            After that, LyricWave tells you when a new version is out.
 
-            - **App Type:** Standalone Native App (Bundled Offline Assets, 0ms Launch, No URL Bar)
-            - **Target Compatibility:** Android 5.0 (API 21) up to Android 14, 15, 16, 17 (API 34+)
-            - **Package Name:** `app.lyricwave.twa`
-
-            ### 📦 Downloadable Files
-            - `app-debug.apk`: Ready to sideload and install immediately on any Android phone.
-            - `app-release.apk`: Signed release APK.
-            - `app-release.aab`: Production Android App Bundle for Google Play Store Console submission.
+            If Android says the app can't be installed, remove the older test version of LyricWave first.
+            Save a backup in Settings before you remove it, because removing the app deletes its library.
           files: |
-            android-dist/*.apk
-            android-dist/*.aab
+            release/LyricWave.apk
+            release/lyricwave-app.json

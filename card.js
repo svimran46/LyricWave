@@ -86,6 +86,12 @@ export const CARD_STYLES = {
     label: 'Neon', desc: 'Glowing club lights',
     art: false, bg: ['#07010d', '#05030a'], text: '#ffffff', glowText: '#ff2bd6',
     meta: '#ffffff', metaMuted: 'rgba(255,255,255,0.7)', accent: '#22d3ee'
+  },
+  gold: {
+    label: 'Gold light', desc: 'Glowing words light up the cover',
+    art: true, tint: [255, 216, 16], bg: ['#0b0a03', '#050403'], glow: ['rgba(255,216,16,0.16)', 'rgba(255,216,16,0.08)'],
+    text: '#fffef6', glowText: 'rgb(255,216,16)', family: 'Lumen', lower: true,
+    meta: '#ffffff', metaMuted: 'rgba(255,252,230,0.72)', accent: '#ffd810'
   }
 };
 
@@ -284,13 +290,13 @@ function nativeCardBridge() {
 // Drawing
 // ---------------------------------------------------------------------------
 
-export function font(weight, size) {
-  return `${weight} ${size}px ${FONT_FAMILY}`;
+export function font(weight, size, family = '') {
+  return `${weight} ${size}px ${family ? `'${family}', ` : ''}${FONT_FAMILY}`;
 }
 
-export function measurerFor(ctx, weight) {
+export function measurerFor(ctx, weight, family) {
   return (size) => {
-    ctx.font = font(weight, size);
+    ctx.font = font(weight, size, family);
     return (s) => ctx.measureText(s).width;
   };
 }
@@ -336,6 +342,21 @@ function drawBlurredCover(ctx, img, w, h, makeCanvas) {
   ctx.restore();
 }
 
+/** The cover as if the glowing words were the only light on it: one colour, brightest behind them. */
+function drawLitCover(ctx, [r, g, b], w, h, art) {
+  ctx.save();
+  drawCover(ctx, art, 0, 0, w, h);
+  ctx.globalCompositeOperation = 'saturation';
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, w, h);
+  ctx.globalCompositeOperation = 'multiply';
+  const light = ctx.createRadialGradient(w * 0.45, h * 0.42, 0, w * 0.45, h * 0.42, Math.max(w, h) * 0.72);
+  [[0, 0.5], [0.45, 0.26], [1, 0.03]].forEach(([at, k]) => light.addColorStop(at, `rgb(${Math.round(r * k)},${Math.round(g * k)},${Math.round(b * k)})`));
+  ctx.fillStyle = light;
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+}
+
 export function drawBackground(ctx, style, w, h, art, makeCanvas) {
   const grad = ctx.createLinearGradient(0, 0, w, h);
   grad.addColorStop(0, style.bg[0]);
@@ -343,7 +364,9 @@ export function drawBackground(ctx, style, w, h, art, makeCanvas) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
-  if (style.art && art) {
+  if (style.tint && art) {
+    drawLitCover(ctx, style.tint, w, h, art);
+  } else if (style.art && art) {
     drawBlurredCover(ctx, art, w, h, makeCanvas);
     const shade = ctx.createLinearGradient(0, 0, 0, h);
     shade.addColorStop(0, 'rgba(0,0,0,0.38)');
@@ -363,6 +386,27 @@ export function drawBackground(ctx, style, w, h, art, makeCanvas) {
       ctx.fillRect(0, 0, w, h);
     }
   }
+  drawGrain(ctx, w, h, makeCanvas);
+}
+
+let grainTile = null;
+/** Film grain over a card background, like the app's own backdrop. */
+function drawGrain(ctx, w, h, makeCanvas) {
+  if (!makeCanvas || typeof ctx.createPattern !== 'function') return;
+  if (!grainTile) {
+    const tile = makeCanvas(256, 256), t = tile.getContext('2d');
+    if (!t?.createImageData) return;
+    const img = t.createImageData(256, 256);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const n = Math.random() + Math.random() - 1;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = n > 0 ? 255 : 0;
+      img.data[i + 3] = Math.abs(n) * 30;
+    }
+    t.putImageData(img, 0, 0);
+    grainTile = tile;
+  }
+  ctx.fillStyle = ctx.createPattern(grainTile, 'repeat');
+  ctx.fillRect(0, 0, w, h);
 }
 
 /**
@@ -438,8 +482,8 @@ export function renderLyricCard(ctx, opts) {
     lineHeight: style.bar ? 1.38 : 1.2,
     gap: style.bar ? 0.18 : 0.35
   };
-  const texts = clampQuote(opts.lines, opts.limits || DEFAULT_QUOTE_LIMITS);
-  const layout = fitLyricLayout(texts.length ? texts : [' '], box, measurerFor(ctx, 800));
+  const texts = clampQuote(opts.lines, opts.limits || DEFAULT_QUOTE_LIMITS).map((t) => (style.lower ? t.toLowerCase() : t));
+  const layout = fitLyricLayout(texts.length ? texts : [' '], box, measurerFor(ctx, 800, style.family));
   const size = layout.fontSize;
   const rowH = size * box.lineHeight;
   // centre the quote (and its opening quote mark) in the space above the footer
@@ -452,7 +496,7 @@ export function renderLyricCard(ctx, opts) {
   ctx.fillText('“', pad - 8, y - quoteH - quoteSize * 0.12);
   ctx.globalAlpha = 1;
 
-  ctx.font = font(800, size);
+  ctx.font = font(800, size, style.family);
   ctx.textBaseline = 'middle';
   for (let b = 0; b < layout.blocks.length; b++) {
     for (const row of layout.blocks[b]) {
@@ -624,8 +668,7 @@ export class LyricCardMaker {
       && typeof File !== 'undefined'
       && (() => { try { return navigator.canShare({ files: [new File([''], 'x.png', { type: 'image/png' })] }); } catch { return false; } })();
     this.shareMode = cardShareMode({ hasNativeBridge: Boolean(this.native), canShareFiles });
-    // The Android app can only save images so far, so the video button stays hidden there
-    this.btnVideo?.classList.toggle('hidden', Boolean(this.native) || !videoSupport());
+    this.btnVideo?.classList.toggle('hidden', !videoSupport() || Boolean(this.native && !window.LyricWaveNative?.saveVideo));
     if (this.shareMode === 'none' && this.btnShare) {
       this.btnShare.classList.add('hidden');
       this.btnShare.disabled = true;
@@ -675,7 +718,7 @@ export class LyricCardMaker {
     }
     startBtn?.focus({ preventScroll: true });
     if (typeof document !== 'undefined' && document.fonts?.load) {
-      Promise.all([document.fonts.load(font(800, 64)), document.fonts.load(font(700, 40)), document.fonts.load(font(500, 32))])
+      Promise.all([document.fonts.load(font(800, 64)), document.fonts.load(font(700, 40)), document.fonts.load(font(500, 32)), document.fonts.load(font(800, 64, 'Lumen'))])
         .then(() => { if (this.isOpen) this.render(); })
         .catch(() => {});
     }
@@ -828,13 +871,17 @@ export class LyricCardMaker {
         signal: abort.signal,
         onProgress: (p) => { if (this.videoLabel) this.videoLabel.textContent = `Cancel (${Math.round(p * 100)}%)`; }
       });
-      saveBlob(blob, cardFileName(this.track).replace(/\.png$/, `.${ext}`));
-      this.notify('Lyric video saved. Add the song in Instagram or TikTok when you post it.', 'success');
+      const name = cardFileName(this.track).replace(/\.png$/, `.${ext}`);
+      if (this.native) await this._saveVideoNative(blob, name, ext);
+      else {
+        saveBlob(blob, name);
+        this.notify('Lyric video saved. Add the song in Instagram or TikTok when you post it.', 'success');
+      }
     } catch (err) {
       if (err?.name === 'AbortError') this.notify('Video cancelled.', 'info');
       else {
         console.warn('[LyricCard] video failed', err);
-        this.notify('Couldn’t make the video in this browser.', 'error');
+        this.notify(this.native ? 'Couldn’t make the video on this phone.' : 'Couldn’t make the video in this browser.', 'error');
       }
     } finally {
       this._videoAbort = null;
@@ -842,6 +889,22 @@ export class LyricCardMaker {
       controls.forEach((b) => { b.disabled = false; });
       if (this.videoLabel) this.videoLabel.textContent = 'Save video';
     }
+  }
+
+  /** Android app: saves to Movies/LyricWave and offers the share sheet; old Android goes straight to sharing. */
+  async _saveVideoNative(blob, name, ext) {
+    if (ext !== 'mp4') throw new Error('This phone cannot make MP4 videos');
+    const url = await new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result));
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(blob);
+    });
+    const b64 = url.slice(url.indexOf(',') + 1);
+    const share = () => window.LyricWaveNative.shareVideo(b64, name, shareTitle(this.track));
+    if (window.LyricWaveNative.saveVideo(b64, name) === true) {
+      this.notify('Lyric video saved to Movies/LyricWave.', 'success', { action: { label: 'Share', onClick: share } });
+    } else if (share() !== true) throw new Error('Android refused the video');
   }
 
   /** Android app: hands the PNG to the system share sheet. Returns false if the bridge refused it. */

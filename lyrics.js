@@ -1,13 +1,15 @@
 /**
  * LyricWave Lyrics Service (Phase 3)
  * 
- * Fetches synced lyrics from LRCLIB API (lrclib.net),
+ * Fetches synced lyrics from LRCLIB API (lrclib.net), then from the backups behind /api/lyrics,
  * parses LRC timestamp formats, handles caching,
  * provides fallbacks for plain/instrumental tracks,
  * and manages user offset calibration.
  */
 
 import { openAppDB, LYRICS_STORE } from './db.js';
+import { CONFIG } from './config.js';
+import { songGuesses, songFit, isSpeedEdit, plainTitle } from './song-match.js';
 
 const LRCLIB_GET_URL = 'https://lrclib.net/api/get';
 const LRCLIB_SEARCH_URL = 'https://lrclib.net/api/search';
@@ -46,7 +48,7 @@ export function normalizeLyricCacheKey(artist, title) {
 /**
  * Retrieve cached lyrics from IndexedDB (with 30-day expiry check)
  */
-async function getIdbCachedLyrics(key) {
+async function getIdbCachedLyrics(key, { expired = false } = {}) {
   const db = await openLyricsDB();
   if (!db) return null;
   return new Promise((resolve) => {
@@ -56,7 +58,7 @@ async function getIdbCachedLyrics(key) {
       const req = store.get(key);
       req.onsuccess = () => {
         const entry = req.result;
-        if (entry && entry.data && entry.data.status !== 'not_found' && entry.cachedAt && (Date.now() - entry.cachedAt < IDB_CACHE_EXPIRY_MS)) {
+        if (entry && entry.data && entry.data.status !== 'not_found' && entry.cachedAt && (expired || Date.now() - entry.cachedAt < IDB_CACHE_EXPIRY_MS)) {
           resolve(entry.data);
         } else {
           // Expired, missing, or negative not_found entry
@@ -266,7 +268,173 @@ export async function fetchLyrics(track) {
       console.warn('User lyrics lookup failed:', err);
     }
   }
-  return withLrclibRights(await fetchLrclibLyrics(track));
+  return fitToEditSpeed(withLrclibRights(await fetchLrclibLyrics(track)), track);
+}
+
+/**
+ * "Slowed" and "sped up" uploads run longer or shorter than the song the lyrics were timed to.
+ * When both lengths are known, stretch the times to match (returns a copy; the cache keeps the original).
+ */
+export function fitToEditSpeed(lyrics, track) {
+  const real = Number(track?.durationMs) / 1000 || Number(track?.duration) || 0;
+  const timed = Number(lyrics?.durationSec) || 0;
+  if (lyrics?.status !== 'synced' || !real || !timed || track.durationEstimated || !isSpeedEdit(track.title)) return lyrics;
+  const ratio = real / timed;
+  if (Math.abs(ratio - 1) < 0.03 || ratio < 0.7 || ratio > 1.4) return lyrics;
+  const scale = (ms) => (typeof ms === 'number' ? Math.round(ms * ratio) : ms);
+  return {
+    ...lyrics,
+    durationSec: real,
+    syncedLines: lyrics.syncedLines.map((l) => ({
+      ...l,
+      timeMs: scale(l.timeMs),
+      ...(Array.isArray(l.words) ? { words: l.words.map((w) => ({ ...w, startMs: scale(w.startMs) })) } : {})
+    }))
+  };
+}
+
+const BACKUP_NAMES = { netease: 'NetEase Cloud Music', 'lyrics.ovh': 'Lyrics.ovh' };
+
+/** Musixmatch asks for its copyright text, a link to the song and a view counter with every lyric. */
+function musixmatchRights(row) {
+  const https = (v) => (/^https:\/\/([a-z0-9-]+\.)*musixmatch\.com\//i.test(String(v || '')) ? String(v) : '');
+  return {
+    ...LRCLIB_RIGHTS,
+    source: 'musixmatch',
+    rights: 'licensed',
+    label: 'Lyrics from Musixmatch',
+    credit: String(row.copyright || '').replace(/\s*\n\s*/g, ' · ').trim() || 'Lyrics powered by Musixmatch',
+    link: https(row.link) || 'https://www.musixmatch.com/',
+    trackingUrl: https(row.trackingUrl)
+  };
+}
+
+function backupRights(row) {
+  if (row.backup === 'musixmatch') return musixmatchRights(row);
+  const source = row.backup;
+  const name = BACKUP_NAMES[source] || source;
+  return { ...LRCLIB_RIGHTS, source, label: `Lyrics from ${name}`, credit: `Lyrics from ${name}; rights stay with the songwriters` };
+}
+
+/** Lyrics from the other sources, through our own endpoint (they don't answer browsers directly). */
+async function fetchBackupLyrics(track, durationSec) {
+  const params = new URLSearchParams({ title: String(track.title).slice(0, 200), artist: String(track.artists || track.artist || '').slice(0, 200) });
+  if (durationSec) params.set('duration', String(durationSec));
+  const alt = (Array.isArray(track.lookupCandidates) ? track.lookupCandidates : []).slice(0, 3).map((c) => [c?.title || '', c?.artist || '']);
+  if (alt.length) params.set('alt', JSON.stringify(alt).slice(0, 600));
+  const res = await fetch(`${CONFIG.API_BASE_URL || ''}/api/lyrics?${params}`, { signal: timeoutSignal(14000) });
+  if (!res.ok) return null;
+  const d = await res.json();
+  if (!d || (!d.syncedLyrics && !d.plainLyrics)) return null;
+  return { ...d, backup: d.source };
+}
+
+function timeoutSignal(ms) {
+  if (typeof AbortController === 'undefined') return undefined;
+  const c = new AbortController();
+  setTimeout(() => c.abort(), ms);
+  return c.signal;
+}
+
+/**
+ * The best lyrics any source has for the track. Order of preference: synced from LRCLIB, synced
+ * from a backup, plain from LRCLIB, plain from a backup, "instrumental".
+ * @returns {Promise<{row:Object|null, failure?:Object}>}
+ */
+async function searchLyricSources(track, primaryArtist) {
+  const durationSec = track.durationEstimated ? 0 : Math.round((track.durationMs || 0) / 1000 || Number(track.duration) || 0);
+  const speedEdit = isSpeedEdit(track.title);
+  let answered = 0;
+  let limited = false;
+  const ask = async (url, params) => {
+    try {
+      const res = await fetch(params ? `${url}?${new URLSearchParams(params)}` : url, { headers: LRCLIB_HEADERS, signal: timeoutSignal(9000) });
+      if (res.status === 429) limited = true;
+      else if (res.status < 500) answered++;
+      return res.ok ? await res.json() : null;
+    } catch {
+      return null;
+    }
+  };
+  const quality = (r) => (r?.syncedLyrics ? 3 : r?.plainLyrics ? 2 : r?.instrumental ? 1 : 0);
+  let best = null;
+  const consider = (row) => { if (quality(row) > quality(best)) best = row; };
+
+  const guesses = songGuesses(track);
+  if (!guesses.length) guesses.push({ title: track.title, artist: primaryArtist });
+
+  let backup = null;
+  const startBackup = () => { backup = backup || fetchBackupLyrics(track, speedEdit ? 0 : durationSec).catch(() => null); };
+
+  // Direct lookups: by id, by the exact name, and by the cleaned name
+  const direct = (async () => {
+    const id = track.lrclibId || (typeof track.id === 'string' && track.id.startsWith('lrclib_') ? track.id.slice(7) : null);
+    if (id) {
+      consider(await ask(`${LRCLIB_GET_URL}/${id}`));
+      if (quality(best) === 3) return;
+    }
+    const exact = { track_name: track.title, artist_name: primaryArtist };
+    if (durationSec) exact.duration = String(durationSec);
+    const jobs = [ask(LRCLIB_GET_URL, exact)];
+    const g = guesses[0];
+    if (g.title !== track.title || g.artist !== primaryArtist) jobs.push(ask(LRCLIB_GET_URL, { track_name: g.title, artist_name: g.artist }));
+    (await Promise.all(jobs)).forEach(consider);
+  })();
+  // A slow LRCLIB must not hold everything up
+  await Promise.race([direct, new Promise((r) => setTimeout(r, 2500))]);
+
+  if (quality(best) < 3) {
+    startBackup();
+    const pick = (rows, fit) => {
+      const scored = (Array.isArray(rows) ? rows : []).map((r) => ({ r, fit: fit(r), off: durationSec && !speedEdit ? Math.abs((Number(r.duration) || 0) - durationSec) : 0 }))
+        .filter((x) => x.fit >= 0 && quality(x.r) > 0);
+      scored.sort((x, y) => quality(y.r) - quality(x.r) || x.fit - y.fit || (x.off > 3) - (y.off > 3) || x.off - y.off);
+      return scored[0]?.r || null;
+    };
+    const asSong = (r) => ({ title: r.trackName || r.name, artist: r.artistName });
+    const search = (async () => {
+      // Names the recognizer gave besides the main one are exact spellings: look them up directly
+      const known = (Array.isArray(track.lookupCandidates) ? track.lookupCandidates : [])
+        .filter((c) => c?.title && c.artist && !(titlesMatch(c.title, guesses[0].title) && artistsMatch(c.artist, guesses[0].artist))).slice(0, 2);
+      (await Promise.all(known.map((c) => ask(LRCLIB_GET_URL, { track_name: plainTitle(c.title), artist_name: c.artist })))).forEach(consider);
+      for (let i = 0; i < guesses.length && quality(best) < 3; i += 3) {
+        const found = await Promise.all(guesses.slice(i, i + 3).map(async (g) =>
+          pick(await ask(LRCLIB_SEARCH_URL, { q: `${g.artist} ${g.title}`.trim() }), (r) => songFit(g, asSong(r)))));
+        found.forEach(consider);
+      }
+      // The artist may be written differently there (another script, "Weeknd, The"): then the
+      // title has to be the same and the length has to agree within 3 seconds.
+      if (quality(best) < 3 && durationSec && !speedEdit) {
+        const titles = [...new Set(guesses.map((g) => g.title))].slice(0, 3);
+        const found = await Promise.all(titles.map(async (t) =>
+          pick(await ask(LRCLIB_SEARCH_URL, { track_name: t }), (r) =>
+            (titlesMatch(t, r.trackName) && Math.abs((Number(r.duration) || 0) - durationSec) <= 3 ? 0 : -1))));
+        found.forEach(consider);
+      }
+    })();
+    const all = Promise.all([direct, search]);
+    const synced = await Promise.race([
+      all.then(() => quality(best) === 3),
+      // LRCLIB still searching after the backup found synced lyrics: give it 2 more seconds
+      backup.then(async (b) => {
+        if (!b?.syncedLyrics) { await all; return quality(best) === 3; }
+        await Promise.race([all, new Promise((r) => setTimeout(r, 2000))]);
+        return quality(best) === 3;
+      })
+    ]);
+    if (!synced) consider(await backup);
+  }
+
+  if (best) return { row: best };
+  const fail = (status, message) => ({ row: null, failure: { status, type: 'none', message, syncedLines: [], plainLyrics: '' } });
+  if (limited) return fail('quota', 'The lyrics service is busy. Please wait a moment and try again.');
+  if (!answered) {
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    return fail('error', offline
+      ? 'You are currently offline. Connect to the internet to load new lyrics.'
+      : 'Could not reach the lyrics service. Check your connection and try again.');
+  }
+  return { row: null };
 }
 
 /**
@@ -312,7 +480,7 @@ export async function fetchLrclibLyrics(track) {
   // 2. Check IndexedDB 30-day cache
   try {
     const idbCached = await getIdbCachedLyrics(idbKey);
-    if (idbCached && idbCached.status !== 'not_found') {
+    if (idbCached && idbCached.status !== 'not_found' && (idbCached.status !== 'instrumental' || idbCached.confirmed)) {
       memoryCache.set(cacheKey, idbCached);
       memoryCache.set(idbKey, idbCached);
       return idbCached;
@@ -327,7 +495,7 @@ export async function fetchLrclibLyrics(track) {
       const cachedItem = localStorage.getItem(`${STORAGE_CACHE_PREFIX}${cacheKey}`);
       if (cachedItem) {
         const data = JSON.parse(cachedItem);
-        if (data && data.status !== 'not_found') {
+        if (data && data.status !== 'not_found' && (data.status !== 'instrumental' || data.confirmed)) {
           memoryCache.set(cacheKey, data);
           memoryCache.set(idbKey, data);
           return data;
@@ -340,211 +508,15 @@ export async function fetchLrclibLyrics(track) {
     }
   }
 
-  // 4. Fetch from LRCLIB
-  const durationSec = Math.round((track.durationMs || 0) / 1000);
-
-  let lyricResult = null;
-  let isQuotaError = false;
-
-  try {
-    const cleanedTitle = cleanTrackTitle(track.title);
-    const fetchController = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const fetchTimer = fetchController ? setTimeout(() => fetchController.abort(), 12000) : null;
-    const fetchSignal = fetchController ? fetchController.signal : undefined;
-
-    // Fast Step 0: Direct ID lookup if LRCLIB ID is available
-    const explicitLrcId = track.lrclibId || (typeof track.id === 'string' && track.id.startsWith('lrclib_') ? track.id.replace('lrclib_', '') : null);
-    if (explicitLrcId) {
-      try {
-        const idRes = await fetch(`${LRCLIB_GET_URL}/${explicitLrcId}`, { headers: LRCLIB_HEADERS, signal: fetchSignal });
-        if (idRes.status === 429) isQuotaError = true;
-        if (idRes.ok) {
-          const idData = await idRes.json();
-          if (idData && (idData.syncedLyrics || idData.plainLyrics || idData.instrumental)) {
-            lyricResult = idData;
-          }
-        }
-      } catch {}
-    }
-
-    // Fast Step 1: Clean exact GET query via /api/get (resolves 90% of songs in ~150ms)
-    if (!lyricResult) {
-      try {
-        const exactParams = new URLSearchParams({
-          track_name: track.title,
-          artist_name: primaryArtist
-        });
-        // LRCLIB matches duration within a couple of seconds; it disambiguates versions.
-        // Skip it when our duration is only a guess (chart previews, mic/Last.fm fallbacks).
-        if (durationSec > 0 && !track.durationEstimated) exactParams.set('duration', String(durationSec));
-        const exactRes = await fetch(`${LRCLIB_GET_URL}?${exactParams.toString()}`, { headers: LRCLIB_HEADERS, signal: fetchSignal });
-        if (exactRes.status === 429) isQuotaError = true;
-        if (exactRes.ok) {
-          const exactData = await exactRes.json();
-          if (exactData && (exactData.syncedLyrics || exactData.instrumental)) {
-            lyricResult = exactData;
-          } else if (exactData && exactData.plainLyrics && !lyricResult) {
-            lyricResult = exactData;
-          }
-        }
-      } catch {}
-    }
-
-    // Step 2: Cleaned title query via /api/get (if title differs)
-    if (!lyricResult && cleanedTitle && cleanedTitle !== track.title) {
-      try {
-        const cleanParams = new URLSearchParams({
-          track_name: cleanedTitle,
-          artist_name: primaryArtist
-        });
-        const cleanRes = await fetch(`${LRCLIB_GET_URL}?${cleanParams.toString()}`, { headers: LRCLIB_HEADERS, signal: fetchSignal });
-        if (cleanRes.status === 429) isQuotaError = true;
-        if (cleanRes.ok) {
-          const cleanData = await cleanRes.json();
-          if (cleanData && (cleanData.syncedLyrics || cleanData.instrumental)) {
-            lyricResult = cleanData;
-          } else if (cleanData && cleanData.plainLyrics && !lyricResult) {
-            lyricResult = cleanData;
-          }
-        }
-      } catch {}
-    }
-
-    // Step 3: Search fallback via /api/search
-    if (!lyricResult) {
-      try {
-        const searchParams = new URLSearchParams({
-          track_name: cleanedTitle || track.title,
-          artist_name: primaryArtist
-        });
-        const generalParams = new URLSearchParams({
-          q: `${primaryArtist} ${cleanedTitle || track.title}`.trim()
-        });
-
-        const [searchRes, generalRes] = await Promise.all([
-          fetch(`${LRCLIB_SEARCH_URL}?${searchParams.toString()}`, { headers: LRCLIB_HEADERS, signal: fetchSignal }).then(r => r.ok ? r.json() : null).catch(() => null),
-          fetch(`${LRCLIB_SEARCH_URL}?${generalParams.toString()}`, { headers: LRCLIB_HEADERS, signal: fetchSignal }).then(r => r.ok ? r.json() : null).catch(() => null)
-        ]);
-
-        const allCandidates = [
-          ...(Array.isArray(searchRes) ? searchRes : []),
-          ...(Array.isArray(generalRes) ? generalRes : [])
-        ];
-
-        if (allCandidates.length > 0) {
-          // Filter candidates to ensure the artist actually matches the requested artist
-          // ...and that it is the same song (the general "q" search also returns the artist's other songs).
-          const wantedTitle = cleanedTitle || track.title;
-          const artistMatches = allCandidates.filter(r =>
-            (!primaryArtist || artistsMatch(primaryArtist, r.artistName)) && titlesMatch(wantedTitle, r.trackName));
-          const pool = artistMatches.length > 0 ? artistMatches : [];
-          if (pool.length > 0) {
-            lyricResult = pool.find(r => r.syncedLyrics)
-              || pool.find(r => r.plainLyrics)
-              || pool[0];
-          }
-        }
-      } catch {}
-    }
-
-    // Step 4: Broad title search fallback (STRICT artist match required)
-    if (!lyricResult && cleanedTitle && primaryArtist) {
-      try {
-        const titleParams = new URLSearchParams({ track_name: cleanedTitle });
-        const titleRes = await fetch(`${LRCLIB_SEARCH_URL}?${titleParams.toString()}`, { headers: LRCLIB_HEADERS, signal: fetchSignal });
-        if (titleRes.ok) {
-          const titleCandidates = await titleRes.json();
-          if (Array.isArray(titleCandidates) && titleCandidates.length > 0) {
-            const matched = titleCandidates.find(r => artistsMatch(primaryArtist, r.artistName));
-            if (matched) {
-              lyricResult = matched;
-            }
-          }
-        }
-      } catch {}
-    }
-
-    // Step 5: alternative names supplied by the recognizer (Spotify/Deezer canonical names,
-    // other ACRCloud matches). Recognizer titles are sometimes localized, romanized or carry
-    // release suffixes that LRCLIB doesn't use — this was the main cause of "No lyrics" after a
-    // successful mic match.
-    if (!lyricResult && Array.isArray(track.lookupCandidates)) {
-      const splitArtist = (a) => String(a || '').split(/,|&|\bfeat\b\.?|\bft\b\.?|\bwith\b/i)[0].trim();
-      for (const cand of track.lookupCandidates.slice(0, 4)) {
-        if (lyricResult) break;
-        const cTitle = cleanTrackTitle(cand?.title || '') || String(cand?.title || '').trim();
-        const cArtist = splitArtist(cand?.artist);
-        if (!cTitle) continue;
-        const same = cTitle.toLowerCase() === (cleanedTitle || track.title).toLowerCase()
-          && cArtist.toLowerCase() === primaryArtist.toLowerCase();
-        if (same) continue;
-        try {
-          if (cArtist) {
-            const p = new URLSearchParams({ track_name: cTitle, artist_name: cArtist });
-            const r = await fetch(`${LRCLIB_GET_URL}?${p.toString()}`, { headers: LRCLIB_HEADERS, signal: fetchSignal });
-            if (r.status === 429) isQuotaError = true;
-            if (r.ok) {
-              const d = await r.json();
-              if (d && (d.syncedLyrics || d.plainLyrics || d.instrumental)) lyricResult = d;
-            }
-          }
-          if (!lyricResult) {
-            const q = new URLSearchParams({ q: `${cArtist} ${cTitle}`.trim() });
-            const list = await fetch(`${LRCLIB_SEARCH_URL}?${q.toString()}`, { headers: LRCLIB_HEADERS, signal: fetchSignal })
-              .then(res => (res.ok ? res.json() : [])).catch(() => []);
-            const pool = (Array.isArray(list) ? list : []).filter(r =>
-              titlesMatch(cTitle, r.trackName) && (!cArtist || artistsMatch(cArtist, r.artistName)));
-            lyricResult = pool.find(r => r.syncedLyrics) || pool.find(r => r.plainLyrics) || null;
-          }
-        } catch {}
-      }
-    }
-
-    // Step 6: title-only search confirmed by song length (±3s). Rescues songs whose artist
-    // name is written differently on LRCLIB (another script, "The", collaborations...).
-    if (!lyricResult && durationSec > 0 && !track.durationEstimated) {
-      const titles = [cleanedTitle || track.title];
-      for (const cand of (Array.isArray(track.lookupCandidates) ? track.lookupCandidates : [])) {
-        const t = cleanTrackTitle(cand?.title || '');
-        if (t && !titles.some(x => x.toLowerCase() === t.toLowerCase())) titles.push(t);
-      }
-      for (const t of titles.slice(0, 3)) {
-        if (lyricResult) break;
-        try {
-          const q = new URLSearchParams({ track_name: t });
-          const list = await fetch(`${LRCLIB_SEARCH_URL}?${q.toString()}`, { headers: LRCLIB_HEADERS, signal: fetchSignal })
-            .then(res => (res.ok ? res.json() : [])).catch(() => []);
-          const pool = (Array.isArray(list) ? list : []).filter(r =>
-            titlesMatch(t, r.trackName) && Math.abs((Number(r.duration) || 0) - durationSec) <= 3);
-          lyricResult = pool.find(r => r.syncedLyrics) || pool.find(r => r.plainLyrics) || null;
-        } catch {}
-      }
-    }
-
-    if (fetchTimer) clearTimeout(fetchTimer);
-
-    if (isQuotaError && !lyricResult) {
-      return {
-        status: 'quota',
-        type: 'none',
-        message: 'LRCLIB API rate limit exceeded (HTTP 429). Please wait a moment.',
-        syncedLines: [],
-        plainLyrics: ''
-      };
-    }
-  } catch (fetchErr) {
-    console.warn('LRCLIB network error:', fetchErr);
-    const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
-    return {
-      status: 'error',
-      type: 'none',
-      message: isOffline
-        ? 'You are currently offline. Connect to the internet to load new lyrics.'
-        : `Network error reaching lyrics provider (${fetchErr.message || 'connection failed'}).`,
-      syncedLines: [],
-      plainLyrics: ''
-    };
+  // 4. Ask LRCLIB, and the backup sources when it has nothing in time
+  const found = await searchLyricSources(track, primaryArtist);
+  if (found.failure || !found.row) {
+    // Older than 30 days is only a reason to look for a newer copy, not to lose the lyrics offline
+    const old = await getIdbCachedLyrics(idbKey, { expired: true }).catch(() => null);
+    if (old) return old;
   }
+  if (found.failure) return found.failure;
+  const lyricResult = found.row;
 
   // 4. Process and format final lyrics result
   let processed;
@@ -553,13 +525,14 @@ export async function fetchLrclibLyrics(track) {
     processed = {
       status: 'not_found',
       type: 'none',
-      message: 'No lyrics found for this song on LRCLIB.',
+      message: 'No lyrics found for this song.',
       syncedLines: [],
       plainLyrics: ''
     };
-  } else if (lyricResult.instrumental) {
+  } else if (lyricResult.instrumental && !lyricResult.syncedLyrics && !lyricResult.plainLyrics) {
     processed = {
       status: 'instrumental',
+      confirmed: true, // no other source had words for it either
       type: 'instrumental',
       message: '🎷 Instrumental track — no lyrics available.',
       syncedLines: [],
@@ -572,7 +545,8 @@ export async function fetchLrclibLyrics(track) {
       type: 'synced',
       syncedLines: lines,
       plainLyrics: lyricResult.plainLyrics || '',
-      lrclibId: lyricResult.id,
+      lrclibId: lyricResult.backup ? null : lyricResult.id,
+      ...(lyricResult.backup ? { rights: backupRights(lyricResult) } : {}),
       durationSec: Number(lyricResult.duration) || 0
     };
   } else if (lyricResult.plainLyrics) {
@@ -582,14 +556,15 @@ export async function fetchLrclibLyrics(track) {
       syncedLines: [],
       plainLyrics: lyricResult.plainLyrics,
       message: 'Plain lyrics available (unsynced).',
-      lrclibId: lyricResult.id,
+      lrclibId: lyricResult.backup ? null : lyricResult.id,
+      ...(lyricResult.backup ? { rights: backupRights(lyricResult) } : {}),
       durationSec: Number(lyricResult.duration) || 0
     };
   } else {
     processed = {
       status: 'not_found',
       type: 'none',
-      message: 'No lyrics found for this song on LRCLIB.',
+      message: 'No lyrics found for this song.',
       syncedLines: [],
       plainLyrics: ''
     };
@@ -599,6 +574,7 @@ export async function fetchLrclibLyrics(track) {
   if (processed.status === 'synced' || processed.status === 'plain' || processed.status === 'instrumental') {
     memoryCache.set(cacheKey, processed);
     memoryCache.set(idbKey, processed);
+    if (lyricResult?.noStore) return processed; // this source doesn't allow saved copies
     setIdbCachedLyrics(idbKey, processed).catch(() => {});
     try {
       localStorage.setItem(`${STORAGE_CACHE_PREFIX}${cacheKey}`, JSON.stringify(processed));

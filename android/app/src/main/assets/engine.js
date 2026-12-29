@@ -298,7 +298,7 @@ export class UnifiedSyncEngine {
       this.onPlaybackChange(isPlaying);
     } else if (isPlaying) {
       // Re-anchor clock with drift checking
-      const localPredictedSec = this.anchorPositionSec + ((now - this.anchorLocalTime) / 1000);
+      const localPredictedSec = this.anchorPositionSec + ((now - this.anchorLocalTime) / 1000) * (this.track?.playbackRate || 1);
       const drift = this.rawPositionSec - localPredictedSec;
       this.driftSec = drift;
 
@@ -412,7 +412,7 @@ export class UnifiedSyncEngine {
     if (!this.track) return 0;
     if (!this.isPlaying) return Math.min(this.durationSec, this.anchorPositionSec);
 
-    const elapsedSec = (performance.now() - this.anchorLocalTime) / 1000;
+    const elapsedSec = ((performance.now() - this.anchorLocalTime) / 1000) * (this.track.playbackRate || 1);
     const current = this.anchorPositionSec + elapsedSec;
     return Math.max(0, Math.min(this.durationSec, current));
   }

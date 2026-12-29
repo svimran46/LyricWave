@@ -17,6 +17,13 @@ def builtInWebVersion = {
     }
 }
 
+// Goes up with every commit, so Android always sees a newer build as an update (minutes since 1970).
+def buildNumber = { Math.max(7L, builtInWebVersion().intdiv(60L)) as int }
+
+// Raise this when the page starts to need a new native bridge method: older apps then keep their
+// own page instead of taking a web update they can't run (scripts/web-update.mjs reads it).
+def nativeApi = 7
+
 // Public half of the update-signing key (created by `node scripts/web-update.mjs keygen`).
 // Without it the updater stays off and the app just uses the files inside the APK.
 def webUpdatePublicKeyHex = {
@@ -32,13 +39,14 @@ android {
 
     defaultConfig {
         applicationId "app.lyricwave.twa"
-        minSdk 21
-        // Google Play requires targetSdk 36 for new apps and updates from Aug 31, 2026.
+        minSdk 26
         targetSdk 36
-        versionCode 6
-        versionName "1.4.0"
+        versionCode buildNumber()
+        versionName "2.0.0"
+        resValue "string", "package_name", "app.lyricwave.twa"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField "int", "NATIVE_API", "${nativeApi}"
         buildConfigField "long", "BUILT_IN_WEB_VERSION", "${builtInWebVersion()}L"
         buildConfigField "String", "WEB_UPDATE_PUBLIC_KEY", "\"${webUpdatePublicKeyHex()}\""
         manifestPlaceholders = [
@@ -65,6 +73,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix ".debug"
+            resValue "string", "package_name", "app.lyricwave.twa.debug"
             debuggable true
         }
         release {
@@ -111,10 +120,10 @@ dependencies {
 def webAppFiles = [
     'index.html', 'privacy.html', 'styles.css', 'manifest.webmanifest',
     'app.js', 'audio-reactive.js', 'auth.js', 'config.js', 'engine.js', 'lastfm.js', 'lyrics.js',
-    'mic.js', 'phone-source.js', 'pixel-dancers.js', 'reel.js', 'search.js', 'song-match.js', 'translation.js', 'mini-window.js', 'lyric-video.js', 'mp4.js', 'shazam-core.js',
+    'mic.js', 'phone-source.js', 'reel.js', 'search.js', 'song-match.js', 'translation.js', 'mini-window.js', 'lyric-video.js', 'mp4.js', 'shazam-core.js',
     'spotify-source.js', 'translate.js', 'types.js', 'visuals.js', 'card.js',
     'db.js', 'musicbrainz.js', 'library.js', 'library-view.js', 'openverse.js', 'user-lyrics.js', 'queue.js', 'playlists.js', 'backup.js',
-    'kinetic.js'
+    'kinetic.js', 'visualizers.js', 'song-visuals.js', 'butterchurn.min.js', 'butterchurn-presets.js', 'android-app.js'
 ]
 
 task copyWebAssets(type: Sync) {

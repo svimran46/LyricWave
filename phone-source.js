@@ -118,6 +118,8 @@ export class PhoneMediaSource {
     this.onPlaybackUpdate = options.onPlaybackUpdate || (() => {});
     this.onIdle = options.onIdle || (() => {});
     this.onError = options.onError || (() => {});
+    /** (dataUrl) => void: the cover, for music apps that send a picture instead of a web address. */
+    this.onArtwork = options.onArtwork || (() => {});
     /** UI hook: (state) => void with { access, active, appName, isPlaying, title, artist }. */
     this.onStatus = options.onStatus || (() => {});
 
@@ -196,6 +198,8 @@ export class PhoneMediaSource {
   /** Engine transport hooks: drive the actual music app, not just the lyrics clock. */
   play() { this._control('play', -1); }
   pause() { this._control('pause', -1); }
+  next() { this._control('next', -1); }
+  previous() { this._control('previous', -1); }
   seek(sec) { this._control('seek', Math.max(0, Math.round(Number(sec) * 1000))); }
 
   _control(action, positionMs) {
@@ -257,5 +261,13 @@ export class PhoneMediaSource {
       this.onTrackChange(track);
     }
     this.onPlaybackUpdate(track);
+    // The picture often arrives a moment after the title: ask once it is there, once per song
+    if (isNew) this.artKey = null;
+    if (snap.hasArt && !snap.artUri && this.artKey !== key) {
+      this.artKey = key;
+      let art = '';
+      try { art = this._getBridge()?.getNowPlayingArt?.() || ''; } catch {}
+      if (art) this.onArtwork(art);
+    }
   }
 }

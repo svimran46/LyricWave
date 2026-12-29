@@ -134,10 +134,10 @@ function webVersion() {
   return Number.parseInt(execFileSync('git', ['log', '-1', '--format=%ct'], { cwd: ROOT }).toString().trim(), 10);
 }
 
-function nativeVersionCode() {
+function nativeApi() {
   const gradle = readFileSync(join(ROOT, 'android', 'app', 'build.gradle'), 'utf8');
-  const m = gradle.match(/versionCode\s+(\d+)/);
-  if (!m) throw new Error('versionCode not found in android/app/build.gradle');
+  const m = gradle.match(/def nativeApi = (\d+)/);
+  if (!m) throw new Error('nativeApi not found in android/app/build.gradle');
   return Number.parseInt(m[1], 10);
 }
 
@@ -151,7 +151,7 @@ function build({ requireSignature }) {
   const manifest = [
     `version=${version}`,
     // The page may call native bridge methods added up to this APK version.
-    `minNativeVersion=${nativeVersionCode()}`,
+    `minNativeVersion=${nativeApi()}`,
     `sha256=${createHash('sha256').update(bundle).digest('hex')}`,
     `size=${bundle.length}`,
     ''

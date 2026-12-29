@@ -7,13 +7,13 @@
  * multi-theme rendering (Pixel OLED, Neon, Vinyl, Paper + token-based themes),
  * and (Sprint 2) animation styles driven by an AudioReactive source:
  *   'pulse' (beat/vocal synced, default) | 'reveal' (word-by-word) | 'karaoke' (smooth fill) |
- *   'kinetic' (bold motion type, word by word) | 'typewriter' | 'blur' (focus pull) | 'wave' | 'neon' | 'flip'
+ *   'kinetic' (bold motion type, word by word) | 'typewriter' | 'blur' (focus pull) | 'wave' | 'neon' | 'gold' | 'flip'
  *   (all word by word) | 'minimal' (static).
  */
 
-const ANIMATION_STYLES = ['pulse', 'reveal', 'karaoke', 'kinetic', 'typewriter', 'blur', 'wave', 'neon', 'flip', 'minimal'];
+const ANIMATION_STYLES = ['pulse', 'reveal', 'karaoke', 'kinetic', 'typewriter', 'blur', 'wave', 'neon', 'gold', 'flip', 'minimal'];
 /** Styles that always play word by word, whatever the Word-by-word toggle says. */
-export const WORD_STYLES = new Set(['kinetic', 'typewriter', 'blur', 'wave', 'neon', 'flip']);
+export const WORD_STYLES = new Set(['kinetic', 'typewriter', 'blur', 'wave', 'neon', 'gold', 'flip']);
 const STATIC_REDRAW_MS = 500; // static styles only repaint this often (follows theme / adaptive palette changes)
 
 export class ReelVisualizer {
@@ -436,7 +436,7 @@ export class ReelVisualizer {
     const cached = this._cssTokenCache.get(name);
     if (cached && now - cached.at < 500) return cached.value || fallback;
     try {
-      const val = window.getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      const val = window.getComputedStyle(this.canvas || document.documentElement).getPropertyValue(name).trim();
       this._cssTokenCache.set(name, { value: val, at: now });
       return val || fallback;
     } catch {

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, Tray, Menu, globalShortcut, powerSaveBlocker, net, session, desktopCapturer } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Tray, Menu, globalShortcut, powerSaveBlocker, net, session, screen } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -13,10 +13,12 @@ if (!gotTheLock) {
 
 let mainWindow = null;
 let tray = null;
+let refreshTrayMenu = () => {};
 let powerSaveId = null;
 let isMiniPlayer = false;
 let normalBounds = null;
 let wasAlwaysOnTopBeforeMini = false;
+let wasMaximizedBeforeMini = false;
 
 // Window state store
 const stateFile = path.join(app.getPath('userData'), 'window-state.json');
@@ -27,8 +29,20 @@ function loadWindowState() {
       return JSON.parse(fs.readFileSync(stateFile, 'utf8'));
     }
   } catch {}
-  return { width: 1100, height: 760 };
+  return { width: 1240, height: 820 };
 }
+
+/** Saved position, unless that part of the desk is gone (a monitor was unplugged). */
+function visibleBounds(state) {
+  const size = { width: state.width || 1240, height: state.height || 820 };
+  if (!Number.isFinite(state.x) || !Number.isFinite(state.y)) return size;
+  const onScreen = screen.getAllDisplays().some(({ workArea: a }) =>
+    state.x + 100 < a.x + a.width && state.x + size.width - 100 > a.x && state.y >= a.y - 10 && state.y + 40 < a.y + a.height);
+  return onScreen ? { ...size, x: state.x, y: state.y } : size;
+}
+
+const TITLEBAR_HEIGHT = 38;
+const openInBrowser = (url) => { if (/^https?:\/\//i.test(url)) shell.openExternal(url); };
 
 function saveWindowState() {
   if (!mainWindow || isMiniPlayer) return;
@@ -57,22 +71,21 @@ function createMainWindow() {
   const state = loadWindowState();
 
   mainWindow = new BrowserWindow({
-    width: state.width || 1100,
-    height: state.height || 760,
-    x: state.x,
-    y: state.y,
+    ...visibleBounds(state),
     minWidth: 420,
     minHeight: 520,
-    backgroundColor: '#000000',
-    frame: false,
+    backgroundColor: '#252526',
+    // The system draws its own minimize / maximize / close buttons on top of our title bar
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'hidden',
+    ...(process.platform === 'darwin' ? {} : { titleBarOverlay: { color: '#252526', symbolColor: '#ffffff', height: TITLEBAR_HEIGHT } }),
     show: false,
     icon: path.join(__dirname, '..', 'icons', 'icon-512.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
+      additionalArguments: [`--lyricwave-version=${app.getVersion()}`],
       // Crucial for synchronized lyrics: don't freeze timers when window loses focus
       backgroundThrottling: false
     }
@@ -101,8 +114,13 @@ function createMainWindow() {
 
   // Open external links in default browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+    openInBrowser(url);
     return { action: 'deny' };
+  });
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (url.split(/[?#]/)[0] === mainWindow.webContents.getURL().split(/[?#]/)[0]) return; // reload
+    event.preventDefault();
+    openInBrowser(url);
   });
 
   // Handle second instance invocation
@@ -120,7 +138,7 @@ function createTray() {
     const iconPath = path.join(__dirname, '..', 'icons', 'icon-192.png');
     if (!fs.existsSync(iconPath)) return;
     tray = new Tray(iconPath);
-    tray.setToolTip('LyricWave — Synced Lyrics Companion');
+    tray.setToolTip('LyricWave');
 
     const updateContextMenu = () => {
       const contextMenu = Menu.buildFromTemplate([
@@ -134,7 +152,7 @@ function createTray() {
           }
         },
         {
-          label: 'Always on Top',
+          label: 'Always on top',
           type: 'checkbox',
           checked: mainWindow ? mainWindow.isAlwaysOnTop() : false,
           click: (item) => {
@@ -145,7 +163,7 @@ function createTray() {
           }
         },
         {
-          label: 'Mini-Player Mode',
+          label: 'Mini window',
           type: 'checkbox',
           checked: isMiniPlayer,
           click: toggleMiniPlayer
@@ -163,6 +181,7 @@ function createTray() {
     };
 
     updateContextMenu();
+    refreshTrayMenu = updateContextMenu;
     tray.on('click', () => {
       if (!mainWindow) return;
       if (mainWindow.isVisible()) {
@@ -186,22 +205,27 @@ function toggleMiniPlayer() {
   isMiniPlayer = !isMiniPlayer;
 
   if (isMiniPlayer) {
+    if (mainWindow.isFullScreen()) mainWindow.setFullScreen(false);
+    wasMaximizedBeforeMini = mainWindow.isMaximized();
+    if (wasMaximizedBeforeMini) mainWindow.unmaximize();
     normalBounds = mainWindow.getBounds();
     wasAlwaysOnTopBeforeMini = mainWindow.isAlwaysOnTop();
     mainWindow.setAlwaysOnTop(true, 'floating');
-    mainWindow.setMinimumSize(360, 150);
-    mainWindow.setSize(520, 185);
+    mainWindow.setMinimumSize(360, 170);
+    mainWindow.setSize(520, 230);
   } else {
     mainWindow.setMinimumSize(420, 520);
     if (normalBounds) {
       mainWindow.setBounds(normalBounds);
     } else {
-      mainWindow.setSize(1100, 760);
+      mainWindow.setSize(1240, 820);
     }
+    if (wasMaximizedBeforeMini) mainWindow.maximize();
     mainWindow.setAlwaysOnTop(wasAlwaysOnTopBeforeMini, 'floating');
   }
 
   sendWindowState();
+  refreshTrayMenu();
   return isMiniPlayer;
 }
 
@@ -223,6 +247,15 @@ ipcMain.on('desktop:maximize', () => {
 
 ipcMain.on('desktop:close', () => {
   if (mainWindow) mainWindow.close();
+});
+
+// The title bar follows the app's theme
+ipcMain.on('desktop:title-bar-color', (_event, color, light) => {
+  if (!mainWindow || process.platform === 'darwin' || !/^#[0-9a-f]{6}$/i.test(String(color))) return;
+  try {
+    mainWindow.setTitleBarOverlay({ color, symbolColor: light ? '#000000' : '#ffffff', height: TITLEBAR_HEIGHT });
+    mainWindow.setBackgroundColor(color);
+  } catch {}
 });
 
 ipcMain.handle('desktop:is-maximized', () => {
@@ -247,9 +280,7 @@ ipcMain.handle('desktop:toggle-mini-player', () => {
 ipcMain.handle('desktop:is-mini-player', () => isMiniPlayer);
 
 ipcMain.on('desktop:open-external', (_event, url) => {
-  if (url && typeof url === 'string' && /^https?:\/\//i.test(url)) {
-    shell.openExternal(url);
-  }
+  if (typeof url === 'string') openInBrowser(url);
 });
 
 ipcMain.on('desktop:set-keep-screen-on', (_event, on) => {
@@ -311,25 +342,19 @@ ipcMain.handle('desktop:media-control', (_event, action, positionMs) => {
   return nowPlaying.control(action, positionMs);
 });
 
-// --- System audio for the projectM visualizer ---------------------------------
-// getDisplayMedia() in the renderer is answered with the primary screen + system audio loopback
-// (Windows; macOS 13+ on recent Electron). The renderer drops the video track at once and only
-// feeds the audio to the visualizer. Nothing is recorded.
-function setupLoopbackCapture() {
-  try {
-    session.defaultSession.setDisplayMediaRequestHandler((_request, callback) => {
-      desktopCapturer.getSources({ types: ['screen'] }).then((sources) => {
-        callback(sources[0] ? { video: sources[0], audio: 'loopback' } : {});
-      }).catch(() => callback({}));
-    });
-  } catch (err) {
-    console.warn('Loopback capture unavailable:', err);
-  }
+// Only what the app uses: microphone (Listen), copying links, fullscreen, keeping the screen on
+const ALLOWED_PERMISSIONS = new Set(['media', 'clipboard-sanitized-write', 'fullscreen', 'screen-wake-lock']);
+function setupPermissions() {
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
+    const video = permission === 'media' && (details.mediaTypes || []).includes('video');
+    callback(ALLOWED_PERMISSIONS.has(permission) && !video);
+  });
 }
 
 // App Lifecycle
 app.whenReady().then(() => {
-  setupLoopbackCapture();
+  if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
+  setupPermissions();
   createMainWindow();
   createTray();
 

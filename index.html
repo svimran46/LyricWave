@@ -299,13 +299,12 @@
             <p class="lastfm-desc">
               LyricWave follows the song playing in any music app on this phone and keeps the lyrics in sync. No login needed.
             </p>
-            <ul class="lastfm-desc bullet-list">
-              <li>Android calls this <strong>Notification access</strong>.</li>
-              <li>Used <strong>only</strong> to read the song title, artist and playback position.</li>
-              <li>It <strong>never</strong> reads your messages or other notifications.</li>
-              <li>Nothing is stored or uploaded, except title and artist sent to LRCLIB to find lyrics.</li>
-              <li>You can turn it off any time in Android settings.</li>
-            </ul>
+            <ol class="lastfm-desc bullet-list setup-steps">
+              <li><strong>Turn on Notification access</strong> for LyricWave on the next screen.</li>
+              <li><strong>Play a song</strong> in Spotify, YouTube Music or any music app.</li>
+              <li><strong>See the lyrics</strong> here, or floating over your music app.</li>
+            </ol>
+            <p class="lastfm-desc helper-text-sm">LyricWave only reads the song title, artist, cover and playback position. It never reads your messages or other notifications. Only the song title, artist, album and length are sent, to find its lyrics.</p>
             <div class="btn-row">
               <button id="btnPhoneGrant" class="btn btn-sm btn-spotify" type="button">Turn on Notification access</button>
               <button id="btnPhoneUseMic" class="btn btn-sm btn-ghost" type="button">Use microphone instead</button>
@@ -328,7 +327,7 @@
               </div>
             </div>
             <p class="lastfm-desc helper-text-sm">
-              Lyrics follow the song automatically. Using Bluetooth headphones? If lyrics run early, nudge the sync offset under the lyrics.
+              Lyrics follow the song automatically. Using Bluetooth headphones? If lyrics run early, change <strong>Lyrics timing</strong> under More.
             </p>
           </div>
         </div>
@@ -581,12 +580,15 @@
         <div class="fs-laser" aria-hidden="true"></div>
         <button id="btnReelExitFs" class="reel-fs-exit hidden" type="button" aria-label="Exit fullscreen"><svg class="icon" width="24" height="24" aria-hidden="true" focusable="false"><use href="#i-close"/></svg></button>
 
+        <button id="btnVisuals" class="reel-visuals-btn" type="button" aria-expanded="false" aria-controls="visualsStrip"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-sparkles"/></svg> Visuals</button>
+        <div id="visualsStrip" class="visuals-strip hidden" role="radiogroup" aria-label="Visualizer"></div>
+
         <!-- Animated sine waves canvas + centered OLED line box -->
         <div class="reel-stage" id="reelStage">
           <!-- Subtle blurred cover-art backdrop for Album Adaptive theme -->
           <div id="stageArtBackdrop" class="stage-art-backdrop hidden" aria-hidden="true"></div>
-          <!-- Fullscreen-only cinematic 32-bit Pixel Dancers stage (strictly below lyrics) -->
-          <canvas id="pixelDancersCanvas" class="pixel-dancers-canvas" aria-hidden="true"></canvas>
+          <!-- Gold light: the scene the lit words reveal -->
+          <div id="goldScene" class="gold-scene" aria-hidden="true"></div>
           <!-- Fullscreen-only beat visuals (bloom, rings, particles) behind the waves -->
           <canvas id="fsVisualsCanvas" class="fs-visuals-canvas" aria-hidden="true"></canvas>
           <canvas id="reelCanvas" class="reel-canvas"></canvas>
@@ -785,6 +787,14 @@
             <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-maximize"/></svg>
             <span id="fsLabel" class="sheet-row-label">Fullscreen</span>
           </button>
+          <details class="sheet-more" id="sheetVisualsDetails">
+            <summary class="sheet-row">
+              <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-sparkles"/></svg>
+              <span class="sheet-row-label">Visualizer</span>
+              <svg class="icon icon--sm sheet-row-chevron" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-chevron-down"/></svg>
+            </summary>
+            <div class="sheet-more-body"><div id="visualsGrid" class="visuals-grid" role="radiogroup" aria-label="Visualizer"></div></div>
+          </details>
           <button id="btnMiniWindow" class="sheet-row hidden" type="button" >
             <svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-window"/></svg>
             <span class="sheet-row-label">Floating lyrics</span>
@@ -806,6 +816,10 @@
             <button type="button" role="radio" aria-checked="true" class="anim-style-btn active" data-anim-style="pulse">
               <span class="anim-style-name">Pulse</span>
               <span class="anim-style-desc">Moves with the beat</span>
+            </button>
+            <button type="button" role="radio" aria-checked="false" class="anim-style-btn" data-anim-style="gold">
+              <span class="anim-style-name">Gold light</span>
+              <span class="anim-style-desc">Words light up the scene</span>
             </button>
             <button type="button" role="radio" aria-checked="false" class="anim-style-btn" data-anim-style="karaoke">
               <span class="anim-style-name">Karaoke</span>
@@ -963,6 +977,22 @@
             <div class="set-block">
               <span class="set-row-label" id="lblThemePicker">Theme</span>
               <div class="theme-swatch-grid" role="radiogroup" aria-labelledby="lblThemePicker">
+                <button type="button" role="radio" aria-checked="false" class="theme-swatch-card native-only" data-theme-card="system" aria-label="Phone setting">
+                  <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
+                  <span class="theme-swatch-meta">
+                    <span class="theme-swatch-name">Phone setting</span>
+                    <span class="theme-swatch-desc">Light or dark, like your phone</span>
+                  </span>
+                  <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
+                </button>
+                <button type="button" role="radio" aria-checked="false" class="theme-swatch-card native-only" data-theme-card="material" aria-label="Material You">
+                  <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
+                  <span class="theme-swatch-meta">
+                    <span class="theme-swatch-name">Material You</span>
+                    <span class="theme-swatch-desc">Colours of your wallpaper</span>
+                  </span>
+                  <span class="theme-swatch-check" aria-hidden="true"><svg class="icon icon--sm" width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></span>
+                </button>
                 <button type="button" role="radio" aria-checked="true" class="theme-swatch-card active" data-theme-card="indigo" aria-label="Lime Ripple">
                   <span class="theme-swatch-preview" aria-hidden="true"><span class="theme-preview-dot"></span><span class="theme-preview-lyric">Aa</span></span>
                   <span class="theme-swatch-meta">
@@ -1125,24 +1155,6 @@
             <div class="set-row">
               <label class="set-row-label" for="settingVisualizer">Fullscreen visualizer</label>
               <select id="settingVisualizer" class="set-select">
-                <option value="dancers">Pixel dancers</option>
-                <option value="classic">Classic beat visuals</option>
-              </select>
-            </div>
-            <div class="set-row" id="rowVisualizerCrew">
-              <label class="set-row-label" for="settingVisualizerCrew">Dancer crew</label>
-              <select id="settingVisualizerCrew" class="set-select">
-                <option value="auto">Auto (3–5)</option>
-                <option value="5">5 dancers</option>
-                <option value="3">3 dancers</option>
-              </select>
-            </div>
-            <div class="set-row" id="rowVisualizerVenue">
-              <label class="set-row-label" for="settingVisualizerVenue">Stage venue</label>
-              <select id="settingVisualizerVenue" class="set-select">
-                <option value="rooftop">Rooftop Night</option>
-                <option value="club">Club Floor</option>
-                <option value="alley">Neon Alley</option>
               </select>
             </div>
             <div class="set-row">
@@ -1317,7 +1329,7 @@
       </div>
 
       <div class="modal-body">
-        <p>LyricWave listens for up to 12 seconds to find the song.</p>
+        <p>LyricWave listens for up to 18 seconds to find the song.</p>
         <ul class="bullet-list">
           <li>Your device turns the sound into a small <strong>fingerprint</strong>. Only that is sent to find the song, never the recording.</li>
           <li>The recording is <strong>never saved</strong>.</li>
@@ -1508,7 +1520,7 @@
         <input id="userLyricsCredit" class="search-input user-lyrics-credit" type="text" maxlength="120" autocomplete="off" placeholder="e.g. Traditional, or the songwriter's name">
 
         <p id="userLyricsError" class="user-lyrics-error hidden" role="alert"></p>
-        <p class="lyric-card-note">Only add lyrics you have the right to use. They stay on this device and are used instead of LRCLIB for this song.</p>
+        <p class="lyric-card-note">Only add lyrics you have the right to use. They stay on this device and are used instead of online lyrics for this song.</p>
       </div>
 
       <div id="userLyricsFooter" class="modal-footer btn-row">

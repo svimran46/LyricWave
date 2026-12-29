@@ -33,13 +33,15 @@ import { translateMeaning, TRANSLATION_LANGUAGES, TranslationError, defaultTrans
 import { MiniLyricsWindow } from './mini-window.js';
 import { BeatVisuals } from './visuals.js';
 import { kineticRoles } from './kinetic.js';
-import { PixelDancers } from './pixel-dancers.js';
+import { VISUALIZERS, DEFAULT_VISUALIZER, findVisualizer, VisualizerPlayer } from './visualizers.js';
+import { buildSong } from './song-visuals.js';
+import { setupAndroidApp, resolveTheme, toLrc } from './android-app.js';
 import { LyricCardMaker } from './card.js';
 import { LibraryCollector } from './library.js';
 import { MusicBrainzClient } from './musicbrainz.js';
 import { LibraryView, rowArtUrl } from './library-view.js';
 import { OpenverseClient, playableOpenTrack } from './openverse.js';
-import { setUserLyricsProvider } from './lyrics.js';
+import { fetchLyrics, setUserLyricsProvider } from './lyrics.js';
 import { UserLyricsStore, UserLyricsDialog } from './user-lyrics.js';
 import { PlayQueue, RESTART_THRESHOLD_SEC } from './queue.js';
 import { PlaylistStore, PlaylistsView, PlaylistPicker } from './playlists.js';
@@ -228,6 +230,7 @@ const btnFullscreen = document.getElementById('btnFullscreen');
 const fsLabel = document.getElementById('fsLabel');
 const themePills = document.querySelectorAll('.btn-theme-pill'); // legacy pills (themes now live in the More sheet / Settings swatches)
 const stageArtBackdrop = document.getElementById('stageArtBackdrop');
+const goldScene = document.getElementById('goldScene');
 
 // DOM Elements: Synced Lyrics View
 const lyricsStatusBadge = document.getElementById('lyricsStatusBadge');
@@ -292,15 +295,23 @@ const STORAGE_LYRIC_COLOR_KEY = 'lyricwave_lyric_color';
 const STORAGE_HAPTICS_KEY = 'lyricwave_haptics';
 const MAX_RECENT_SONGS = 10;
 
+/**
+ * True when running inside the bundled Android app (WebView served from appassets).
+ */
+const IS_NATIVE_APP = typeof window !== 'undefined' && (
+  window.location.hostname === 'appassets.androidplatform.net' ||
+  /LyricWaveNativeApp/.test(navigator.userAgent || '')
+);
+
 /** Every theme the UI offers (order = swatch order). Light themes tell the system bars to use dark icons. */
-const THEME_IDS = ['indigo', 'coral-prism', 'neon-contour', 'adaptive', 'aurora', 'vinyl', 'paper', 'neon', 'pixel', 'minimal', 'sunset', 'ocean', 'sakura', 'mono', 'synthwave', 'forest'];
-const ANIM_STYLES = ['pulse', 'reveal', 'karaoke', 'kinetic', 'typewriter', 'blur', 'wave', 'neon', 'flip', 'minimal'];
+const THEME_IDS = ['indigo', 'coral-prism', 'neon-contour', 'adaptive', 'aurora', 'vinyl', 'paper', 'neon', 'pixel', 'minimal', 'sunset', 'ocean', 'sakura', 'mono', 'synthwave', 'forest', 'system', 'material'];
+const ANIM_STYLES = ['pulse', 'reveal', 'karaoke', 'kinetic', 'typewriter', 'blur', 'wave', 'neon', 'gold', 'flip', 'minimal'];
 /** Styles that follow the beat (CSS --beat / --vocal / --energy); the rest ignore the audio analysis. */
 const REACTIVE_STYLES = new Set(['pulse', 'karaoke', 'kinetic', 'neon']);
 const DEFAULT_ANIM_STYLE = 'pulse';
 
 function getDefaultTheme() {
-  return 'indigo';
+  return IS_NATIVE_APP ? 'system' : 'indigo';
 }
 
 function safeGet(key) {
@@ -351,14 +362,6 @@ function isDevMode() {
   const urlParams = new URLSearchParams(window.location.search);
   return urlParams.get('dev') === '1';
 }
-
-/**
- * True when running inside the bundled Android app (WebView served from appassets).
- */
-const IS_NATIVE_APP = typeof window !== 'undefined' && (
-  window.location.hostname === 'appassets.androidplatform.net' ||
-  /LyricWaveNativeApp/.test(navigator.userAgent || '')
-);
 
 /** True inside the Electron desktop app (desktop/preload.cjs exposes this bridge). */
 const IS_DESKTOP_APP = typeof window !== 'undefined' && Boolean(window.LyricWaveDesktop && window.LyricWaveDesktop.isDesktop);
@@ -649,7 +652,7 @@ function updateMediaSessionPlaybackState(isPlaying) {
 }
 
 const reel = new ReelVisualizer(reelCanvas, reelContainer, {
-  theme: currentTheme,
+  theme: resolveTheme(currentTheme).base,
   wordByWordMode: isWordMode
 });
 
@@ -665,19 +668,65 @@ const beatVisuals = fsVisualsCanvas
   ? new BeatVisuals(fsVisualsCanvas, reelContainer, { minFrameIntervalMs: reel.minFrameIntervalMs })
   : null;
 
-// Fullscreen cinematic 32-bit Pixel Dancers stage (dedicated zone below lyrics).
 const STORAGE_VISUALIZER_KEY = 'lyricwave_visualizer';
-const STORAGE_VISUALIZER_CREW_KEY = 'lyricwave_visualizer_crew';
-const STORAGE_VISUALIZER_VENUE_KEY = 'lyricwave_visualizer_venue';
-const pixelDancersCanvas = document.getElementById('pixelDancersCanvas');
-let visualizerMode = localStorage.getItem(STORAGE_VISUALIZER_KEY) || 'dancers';
-if (visualizerMode !== 'classic') visualizerMode = 'dancers';
-let visualizerCrew = localStorage.getItem(STORAGE_VISUALIZER_CREW_KEY) || 'auto';
-let visualizerVenue = localStorage.getItem(STORAGE_VISUALIZER_VENUE_KEY) || 'rooftop';
-const pixelDancers = pixelDancersCanvas ? new PixelDancers(pixelDancersCanvas, {
-  countPref: visualizerCrew,
-  venue: visualizerVenue
-}) : null;
+let visualizerMode = findVisualizer(localStorage.getItem(STORAGE_VISUALIZER_KEY) || DEFAULT_VISUALIZER).id;
+// The visualizers that follow the words of the song (loom, constellation, sky...)
+const songVisuals = new VisualizerPlayer(document.getElementById('reelStage'), {
+  onFail: (v) => {
+    showAlert(`${v.name} can't run on this device. Showing The Loom instead.`, 'warning');
+    setVisualizerMode('loom', { save: false });
+  },
+  onFinale: (on) => reelContainer.classList.toggle('visual-finale', on)
+});
+let coverColors = null;
+let coverRequest = 0;
+
+/** Hand the current song and its lyrics to the visualizers. */
+function updateVisualSong(lyrics) {
+  const track = engine.track;
+  if (!track) return;
+  songVisuals.setSong(buildSong(lyrics, { title: track.title, artist: track.artist, duration: engine.durationSec }));
+  songVisuals.setCover(coverColors);
+}
+
+/**
+ * Lights the song screen with the cover's two most colourful tones (Android). They are pulled to a middle
+ * brightness so white text stays readable on them; a black-and-white cover gives a neutral grey light.
+ */
+function setCoverLight(colors) {
+  const root = document.documentElement;
+  if (!colors) { root.style.removeProperty('--cover-1'); root.style.removeProperty('--cover-2'); return; }
+  const hsl = colors.map((hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    const h = !d ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return { h: h * 60, chroma: d };
+  }).sort((a, b) => b.chroma - a.chroma);
+  const tone = (c, l) => `hsl(${Math.round(c.h)} ${c.chroma < 0.12 ? 4 : 62}% ${l}%)`;
+  root.style.setProperty('--cover-1', tone(hsl[0], 52));
+  root.style.setProperty('--cover-2', tone(hsl[1], 46));
+}
+
+/** Main colours of the cover, so each song gets its own cloth, valley and liquid. */
+function loadCoverColors(url) {
+  const id = ++coverRequest;
+  coverColors = null;
+  goldScene?.classList.toggle('has-cover', Boolean(url));
+  goldScene?.style.setProperty('--cover', url ? `url(${JSON.stringify(url)})` : 'none');
+  songVisuals.setCover(null);
+  if (!url) { setCoverLight(null); return; }
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = async () => {
+    const p = await extractAdaptiveColors(img);
+    if (id !== coverRequest) return;
+    setCoverLight(p && [p.wave1, p.wave2, p.accent]);
+    if (!p) return;
+    coverColors = [p.wave1, p.wave2, p.accent];
+    songVisuals.setCover(coverColors);
+  };
+  img.src = url;
+}
 
 // Stage / mini player state
 let stageOpen = false;          // the full-screen Now Playing stage is showing
@@ -711,11 +760,12 @@ function setReelVar(name, key, value) {
 }
 
 /** Per-frame DOM work for the stage: word states plus the C4 CSS hooks (--beat/--vocal/--energy/--word-progress, data-anim). */
+let shownLit = -1;
 function applyReelState(state, effectiveMs) {
   const style = currentAnimStyle;
   if (reelContainer.dataset.anim !== style) reelContainer.dataset.anim = style;
 
-  // Kinetic, typewriter, blur, wave, neon and flip always play word by word as each word is sung.
+  // Kinetic, typewriter, blur, wave, neon, gold and flip always play word by word as each word is sung.
   const wordMode = (Boolean(state.wordByWordMode) || WORD_STYLES.has(style)) && style !== 'minimal';
   const currentIdx = state.currentWordIndex;
 
@@ -741,6 +791,13 @@ function applyReelState(state, effectiveMs) {
       shownWordProgress = wp;
       reelWordElements[currentIdx].style.setProperty('--word-progress', wp.toFixed(2));
     }
+  }
+
+  if (style === 'gold') {
+    // The more of the line is lit, the more of the scene its light reveals
+    const count = reelWordElements.length;
+    const lit = count ? Math.min(count, Math.max(0, currentIdx + 1)) / count : 0;
+    if (lit !== shownLit) { shownLit = lit; goldScene?.style.setProperty('--lit', lit.toFixed(2)); }
   }
 
   const reactive = REACTIVE_STYLES.has(style);
@@ -771,15 +828,14 @@ function updateStageTick(tick) {
   updateIntroCountdown(tick);
   const reelState = reel.render(tick.effectiveMs, tick.isPlaying);
   applyReelState(reelState, tick.effectiveMs);
-  const dancersOn = Boolean(pixelDancers?.active);
-  if (beatVisuals?.active || dancersOn) {
+  if (beatVisuals?.active || songVisuals.active) {
     // 'pulse' already pulled this tick's beat frame; other styles don't read it, so pull it here.
     let frame = reelState;
     if (reelState.animationStyle !== 'pulse') {
       try { frame = audioReactive.getFrame(tick.effectiveMs); } catch { frame = null; }
     }
     if (beatVisuals?.active) beatVisuals.render(frame, performance.now());
-    if (dancersOn) pixelDancers.render(frame, tick.isPlaying);
+    if (songVisuals.active) songVisuals.render(frame, tick.effectiveMs);
   }
 }
 
@@ -803,6 +859,7 @@ function setArtwork(url) {
       placeholder?.classList.remove('hidden');
     }
   });
+  loadCoverColors(clean);
   return clean;
 }
 
@@ -926,7 +983,7 @@ const libraryCollector = new LibraryCollector({
   }
 });
 let libraryView = null;
-const miniLyrics = MiniLyricsWindow.isSupported() ? new MiniLyricsWindow({ onToggle: () => engine.togglePlay() }) : null;
+const miniLyrics = (IS_DESKTOP_APP || MiniLyricsWindow.isSupported()) ? new MiniLyricsWindow({ onToggle: () => engine.togglePlay() }) : null;
 
 const SOURCE_BADGES = { mic: 'HEARD', phone: 'LIVE', spotify: 'SPOTIFY', chart: 'CHARTS', library: 'LIBRARY', search: 'LYRICS' };
 
@@ -945,6 +1002,7 @@ async function ensureAlbumArt(track) {
 const engine = new UnifiedSyncEngine({
   onTrackChange: (track) => {
     hasTrack = true;
+    document.documentElement.dataset.source = track.source || '';
     // The welcome hint has done its job once lyrics are on screen.
     if (firstRunHint && !firstRunHint.classList.contains('hidden')) {
       firstRunHint.classList.add('hidden');
@@ -1053,6 +1111,15 @@ const engine = new UnifiedSyncEngine({
 
   onLyricsLoaded: (lyrics) => {
     renderLyricsState(lyrics);
+    updateVisualSong(lyrics);
+    shareLyricsWithPhone(lyrics);
+    if (lyrics?.rights?.trackingUrl) new Image().src = lyrics.rights.trackingUrl; // Musixmatch counts each view
+    if (engine.track?.source === 'mic' && lyrics?.status === 'not_found') {
+      // Often a re-upload ("remix", "slowed") of a song that does have lyrics
+      mic.findOriginal(async (t) => ['synced', 'plain'].includes((await fetchLyrics(t)).status)).catch(() => {});
+    } else if (lyrics && lyrics.status !== 'loading') {
+      mic.matchedAudio = null;
+    }
     currentReelLineIndex = -1;
     requestTranslations(lyrics);
     requestMeanings(lyrics);
@@ -1914,7 +1981,7 @@ function renderSearchResults(tracks) {
       </div>
       <div class="search-item-action">
         <button class="btn-start-track" type="button" aria-label="Show lyrics for ${escapeHtml(track.title)} by ${escapeHtml(track.artist)}">
-          <span>Lyrics</span>
+          ${IS_NATIVE_APP ? icon('file-text', 'sm') : '<span>Lyrics</span>'}
         </button>
       </div>
     `;
@@ -2382,6 +2449,11 @@ let phoneGrantRequested = false;
 
 const phoneSource = new PhoneMediaSource({
   onStatus: (st) => updatePhoneStatus(st),
+  onArtwork: (art) => {
+    if (engine.track?.source !== 'phone' || engine.track.albumArt) return;
+    setArtwork(art); // shown only; the library keeps web addresses, not pictures
+    if (currentTheme === 'adaptive') applyAlbumAdaptivePalette(art);
+  },
   onError: (msg) => showAlert(String(msg), 'warning')
 });
 
@@ -2439,6 +2511,7 @@ function adaptPhonePanelForDesktop() {
 if (PHONE_AVAILABLE) {
   tabPhone?.classList.remove('hidden');
   if (IS_DESKTOP_APP) {
+    btnSubSpotify?.closest('.segmented')?.classList.add('hidden');
     adaptPhonePanelForDesktop();
     // The first snapshot arrives asynchronously from the main process; re-check access then.
     setTimeout(refreshPhonePanel, 1500);
@@ -2548,6 +2621,7 @@ if (storedConnectSubTab !== null && storedConnectSubTab !== activeConnectSubTab)
 }
 
 function switchConnectSubTab(subTab) {
+  if (IS_DESKTOP_APP) subTab = 'lastfm'; // "This PC" follows Spotify there, without a login
   if (subTab !== 'spotify') subTab = 'lastfm';
   activeConnectSubTab = subTab;
   localStorage.setItem('lyricwave_connect_subtab', subTab);
@@ -2671,8 +2745,17 @@ libraryView = new LibraryView({
 
 /** The welcome note belongs to the Listen tab, until it is closed or a song has been opened. */
 function updateFirstRunHint() {
-  firstRunHint?.classList.toggle('hidden', activeTab !== 'mic' || safeGet(STORAGE_FIRST_RUN_DISMISSED_KEY) === 'true');
+  firstRunHint?.classList.toggle('hidden', IS_NATIVE_APP || activeTab !== 'mic' || safeGet(STORAGE_FIRST_RUN_DISMISSED_KEY) === 'true');
 }
+
+/** Android shows a few more upcoming lines under the next one (see android-app.js). */
+function setReelQueue(lines, from) {
+  document.querySelectorAll('.reel-queue').forEach((el, i) => {
+    el.textContent = currentTranslations[from + i] || lines[from + i]?.text || '';
+  });
+}
+
+const NATIVE_TITLES = { phone: 'LyricWave', search: 'Search', charts: 'Charts', library: 'Library', mic: 'Identify', connect: 'Last.fm and Spotify' };
 
 function activateTab(targetTab) {
   activeTab = targetTab;
@@ -2681,8 +2764,14 @@ function activateTab(targetTab) {
   if (targetTab === 'library') libraryView?.show();
   else libraryView?.hide();
 
+  // Android has no Listen or Connect tab: both are opened from other screens and sit under Now
+  const shownTab = IS_NATIVE_APP && ['mic', 'connect'].includes(targetTab) ? 'phone' : targetTab;
+  if (IS_NATIVE_APP) {
+    document.documentElement.dataset.tab = targetTab;
+    document.querySelector('.brand-title')?.replaceChildren(NATIVE_TITLES[targetTab] || 'LyricWave');
+  }
   sourceTabs.forEach(t => {
-    const isCurrent = t.dataset.tab === targetTab;
+    const isCurrent = t.dataset.tab === shownTab;
     t.classList.toggle('active', isCurrent);
     t.setAttribute('aria-selected', isCurrent ? 'true' : 'false');
   });
@@ -2776,27 +2865,23 @@ sourceTabs.forEach((tab) => {
 document.querySelectorAll('.segmented[role="tablist"]').forEach(enableTablistKeys);
 
 // "Listen again" (More sheet): collapse the stage, go to the Listen tab and start the microphone immediately.
-if (btnListenAgain) {
-  btnListenAgain.addEventListener('click', () => {
-    haptic('light');
-    closeStage({ restoreFocus: false }); // also closes the sheet
-    const micTab = document.getElementById('tabMic');
-    if (micTab) micTab.click();
-    if (!mic.isListening) {
-      if (!MicSource.hasConsent()) {
-        micConsentBackdrop?.classList.remove('hidden');
-      } else {
-        mic.start();
-      }
-    }
-  });
+function startListeningNow() {
+  closeStage({ restoreFocus: false }); // also closes the sheet
+  document.getElementById('tabMic')?.click();
+  if (mic.isListening) return;
+  if (!MicSource.hasConsent()) micConsentBackdrop?.classList.remove('hidden');
+  else mic.start();
 }
+btnListenAgain?.addEventListener('click', () => {
+  haptic('light');
+  startListeningNow();
+});
 
 // Restore saved source tab on launch. In the Android app, first launch opens the Phone
 // tab (follows the user's music app); the Phone tab never shows on the website.
 if (activeTab === 'phone' && !PHONE_AVAILABLE) activeTab = 'mic';
 if (activeTab === 'news') activeTab = 'charts'; // the News tab was removed
-if (PHONE_AVAILABLE && localStorage.getItem(STORAGE_LAST_SOURCE_KEY) === null) activeTab = 'phone';
+if (PHONE_AVAILABLE && (IS_NATIVE_APP || localStorage.getItem(STORAGE_LAST_SOURCE_KEY) === null)) activeTab = 'phone';
 if (activeTab && activeTab !== 'mic') {
   const savedTabBtn = document.querySelector(`.source-tab[data-tab="${activeTab}"]`);
   if (savedTabBtn) {
@@ -2883,6 +2968,15 @@ function renderLyricsCredit(lyrics) {
   const rights = lyrics.rights;
   if (lyricsCreditText) {
     lyricsCreditText.textContent = rights?.credit || '';
+    if (rights?.link) {
+      const a = document.createElement('a');
+      a.href = rights.link;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.className = 'lyrics-credit-link';
+      a.textContent = 'Open on Musixmatch';
+      lyricsCreditText.append(' ', a);
+    }
     lyricsCreditText.title = rights?.label ? `${rights.label}${rights.license && rights.license !== rights.label ? ` (${rights.license})` : ''}` : '';
   }
   if (btnLyricsCreditEdit) btnLyricsCreditEdit.textContent = rights?.source === 'user' ? 'Edit your lyrics' : 'Add your lyrics';
@@ -2898,6 +2992,7 @@ function renderLyricsState(lyrics) {
   lyricsStatusBadge.className = 'lyrics-badge';
   tapLineBanner?.classList.add('hidden');
   btnToggleTranslation?.classList.toggle('hidden', !['synced', 'plain'].includes(lyrics?.status));
+  btnToggleRomanize?.classList.toggle('hidden', !['synced', 'plain'].includes(lyrics?.status));
 
   if (!lyrics || lyrics.status === 'loading') {
     lyricsStatusText.textContent = 'Finding lyrics…';
@@ -2913,6 +3008,7 @@ function renderLyricsState(lyrics) {
     reelLineText.innerHTML = '<span class="reel-placeholder-text">Finding lyrics…</span>';
     reelPrevLine.textContent = '';
     reelNextLine.textContent = '';
+    setReelQueue([], 0);
     return;
   }
 
@@ -2945,6 +3041,7 @@ function renderLyricsState(lyrics) {
     reelLineText.innerHTML = '<span class="reel-placeholder-text">♪</span>';
     reelPrevLine.textContent = '';
     reelNextLine.textContent = currentTranslations[0] || lyrics.syncedLines[0]?.text || '';
+    setReelQueue(lyrics.syncedLines, 1);
 
   } else if (lyrics.status === 'plain' && lyrics.plainLyrics) {
     lyricsStatusBadge.classList.add('plain');
@@ -2953,6 +3050,7 @@ function renderLyricsState(lyrics) {
     reelLineText.innerHTML = '<span class="reel-placeholder-text">No timing for this song. Scroll to read.</span>';
     reelPrevLine.textContent = '';
     reelNextLine.textContent = '';
+    setReelQueue([], 0);
 
   } else if (lyrics.status === 'instrumental') {
     lyricsStatusBadge.classList.add('instrumental');
@@ -2967,6 +3065,7 @@ function renderLyricsState(lyrics) {
     reelLineText.innerHTML = '<span class="reel-placeholder-text">♪ Instrumental</span>';
     reelPrevLine.textContent = '';
     reelNextLine.textContent = '';
+    setReelQueue([], 0);
 
   } else if (lyrics.status === 'error' || lyrics.status === 'quota') {
     lyricsStatusBadge.classList.add('plain');
@@ -3009,6 +3108,7 @@ function renderLyricsState(lyrics) {
     reelLineText.innerHTML = '<span class="reel-placeholder-text">Lyrics temporarily unavailable</span>';
     reelPrevLine.textContent = '';
     reelNextLine.textContent = '';
+    setReelQueue([], 0);
 
   } else {
     lyricsStatusText.textContent = 'No lyrics';
@@ -3026,6 +3126,7 @@ function renderLyricsState(lyrics) {
         <div class="lyrics-empty-actions">
           <button id="btnSearchLyricsManual" class="btn btn-sm btn-spotify" type="button">${icon('search', 'sm')} Search other versions</button>
           <button id="btnAddLyricsFromEmpty" class="btn btn-sm btn-ghost" type="button">${icon('file-text', 'sm')} Add your lyrics</button>
+          ${t.title ? `<a class="btn btn-sm btn-ghost" href="https://www.musixmatch.com/search?query=${encodeURIComponent(`${t.artist || ''} ${t.title}`.trim())}" target="_blank" rel="noopener">${icon('external-link', 'sm')} Look on Musixmatch</a>` : ''}
           ${fromMic ? `<button id="btnRelistenFromEmpty" class="btn btn-sm btn-ghost" type="button">${icon('mic', 'sm')} Listen again</button>` : ''}
         </div>
       </div>
@@ -3049,6 +3150,7 @@ function renderLyricsState(lyrics) {
     reelLineText.innerHTML = '<span class="reel-placeholder-text">♪</span>';
     reelPrevLine.textContent = '';
     reelNextLine.textContent = '';
+    setReelQueue([], 0);
   }
 }
 
@@ -3103,6 +3205,7 @@ function applyTranslations() {
     updateReelLine(currentReelLineIndex);
   } else if (lyrics.syncedLines) {
     reelNextLine.textContent = currentTranslations[0] || lyrics.syncedLines[0]?.text || '';
+    setReelQueue(lyrics.syncedLines, 1);
   }
 }
 
@@ -3178,6 +3281,7 @@ function updateReelLine(lineIndex) {
     reelLineText.innerHTML = '<span class="reel-placeholder-text">♪</span>';
     reelPrevLine.textContent = '';
     reelNextLine.textContent = currentTranslations[0] || lines[0]?.text || '';
+    setReelQueue(lines, 1);
     setReelTranslation('');
     reelWordElements = [];
     reelWordStates = [];
@@ -3214,6 +3318,7 @@ function updateReelLine(lineIndex) {
   const nextConverted = currentTranslations[lineIndex + 1] || lines[lineIndex + 1]?.text || '';
   reelPrevLine.textContent = prevConverted;
   reelNextLine.textContent = nextConverted;
+  setReelQueue(lines, lineIndex + 2);
 
   reel.setActiveLine(currentLine, lineIndex, nextLineTime);
   miniLyrics?.update({ prev: prevConverted, line: mainDisplayText, next: nextConverted, sub: subDisplayText });
@@ -3449,7 +3554,20 @@ async function toggleFavorite() {
 btnFavorite?.addEventListener('click', toggleFavorite);
 
 // --- Floating lyrics window (Chrome and Edge on a computer) ---
-if (miniLyrics) {
+if (IS_DESKTOP_APP) {
+  // The desktop app shrinks its own window instead; preload.cjs sets body.is-mini-player
+  const host = document.createElement('div');
+  host.className = 'lw-mini-host';
+  document.body.append(host);
+  miniLyrics.mount(host);
+  const label = btnMiniWindow?.querySelector('.sheet-row-label');
+  if (label) label.textContent = 'Mini window';
+  btnMiniWindow?.classList.remove('hidden');
+  btnMiniWindow?.addEventListener('click', () => {
+    closeMoreSheet({ restoreFocus: false });
+    window.LyricWaveDesktop.toggleMiniPlayer();
+  });
+} else if (miniLyrics) {
   btnMiniWindow?.classList.remove('hidden');
   btnMiniWindow?.addEventListener('click', async () => {
     try {
@@ -3477,8 +3595,19 @@ if (miniLyrics) {
 // Latency Offset Controls
 // =====================================================================
 
+/** The floating window and lock screen show the same lyrics and timing as this page. */
+function shareLyricsWithPhone(lyrics) {
+  const t = engine.track;
+  if (!IS_NATIVE_APP || t?.source !== 'phone') return;
+  const lrc = toLrc(lyrics);
+  if (lrc) try { window.LyricWaveNative?.putLyrics?.(t.title, t.artist === 'Unknown Artist' ? '' : t.artist, lrc); } catch {}
+}
+
 function updateOffsetUI() {
   const ms = engine.getOffset();
+  if (IS_NATIVE_APP && engine.currentSource === phoneSource) {
+    try { window.LyricWaveNative?.setLyricOffset?.(ms); } catch {}
+  }
   const sec = (ms / 1000).toFixed(1);
   const sign = ms > 0 ? '+' : '';
   if (onStageOffsetLabel) onStageOffsetLabel.textContent = `${sign}${sec}s`;
@@ -3640,12 +3769,15 @@ async function applyAlbumAdaptivePalette(imgSrc) {
   };
 }
 
+let systemColorVars = [];
+
 function applyTheme(themeName) {
   if (!THEME_IDS.includes(themeName)) themeName = getDefaultTheme();
   currentTheme = themeName;
-  document.documentElement.setAttribute('data-theme', themeName);
+  const look = resolveTheme(themeName);
+  document.documentElement.setAttribute('data-theme', look.base);
   safeSet(STORAGE_THEME_KEY, themeName);
-  reel.setTheme(themeName);
+  reel.setTheme(look.base);
 
   // Clear or apply adaptive properties
   if (themeName !== 'adaptive') {
@@ -3667,6 +3799,11 @@ function applyTheme(themeName) {
       applyAlbumAdaptivePalette(null);
     }
   }
+
+  // Wallpaper colours (Material You); names set by an earlier theme are cleared first
+  systemColorVars.forEach((name) => { if (!look.vars[name]) document.documentElement.style.removeProperty(name); });
+  systemColorVars = Object.keys(look.vars);
+  systemColorVars.forEach((name) => document.documentElement.style.setProperty(name, look.vars[name]));
 
   themePills.forEach((btn) => {
     const isActive = btn.dataset.theme === themeName;
@@ -4211,25 +4348,22 @@ document.addEventListener('fullscreenchange', () => {
   onReelFullscreenChange();
 });
 
-/**
- * Start/stop the cinematic Pixel Dancers stage in fullscreen mode.
- */
-function syncPixelDancers(isFs = isReelFullscreen()) {
-  if (!pixelDancers) return;
-  const want = isFs && visualizerMode === 'dancers';
-  if (want) {
-    reelContainer.dataset.visualizer = 'dancers';
-    pixelDancers.setCountPref(visualizerCrew);
-    pixelDancers.setVenue(visualizerVenue);
-    pixelDancers.setActive(true);
-    pixelDancers.resize();
+/** Run the chosen visualizer while the reel is fullscreen, and nothing otherwise. */
+function syncVisualizer(isFs = isReelFullscreen()) {
+  const v = findVisualizer(visualizerMode);
+  beatVisuals?.setActive(isFs && v.lyric === 'own');
+  if (isFs && v.lyric !== 'own') {
+    reelContainer.dataset.visualizer = v.id;
+    reelContainer.dataset.visualLyric = v.lyric;
+    if (songVisuals.active?.id !== v.id) songVisuals.start(v.id);
   } else {
-    pixelDancers.setActive(false);
-    if (reelContainer.dataset.visualizer === 'dancers') delete reelContainer.dataset.visualizer;
+    songVisuals.start(null);
+    delete reelContainer.dataset.visualLyric;
+    delete reelContainer.dataset.visualizer;
   }
 }
+window.addEventListener('resize', () => songVisuals.resize());
 
-// Tap/click on fullscreen stage triggers a drop pulse + sparks.
 // The faint previous / next lines on the stage are tappable too: "that's the line I hear now"
 [[reelPrevLine, -1], [reelNextLine, 1]].forEach(([el, step]) => {
   el?.addEventListener('click', (e) => {
@@ -4240,12 +4374,6 @@ function syncPixelDancers(isFs = isReelFullscreen()) {
   });
 });
 
-document.getElementById('reelStage')?.addEventListener('click', (e) => {
-  if (!pixelDancers?.active) return;
-  if (e.target && e.target.closest && e.target.closest('button, a, input, select')) return;
-  pixelDancers.triggerDrop();
-});
-
 function onReelFullscreenChange() {
   const isFs = isReelFullscreen();
   document.body.classList.toggle('fullscreen-reel-mode', isFs);
@@ -4253,9 +4381,8 @@ function onReelFullscreenChange() {
   btnReelExitFs?.classList.toggle('hidden', !isFs);
   resetCursorIdleTimer();
   reel.resizeCanvas();
-  pixelDancers?.resize();
-  beatVisuals?.setActive(isFs);
-  syncPixelDancers(isFs);
+  if (!isFs) toggleVisualsStrip(false);
+  syncVisualizer(isFs);
   syncAudioReactive();
 
   if (isFs || (engine && engine.isPlaying)) {
@@ -4307,48 +4434,78 @@ if (settingHaptics) {
     if (hapticsEnabled) haptic('confirm'); // let the user feel what they just turned on
   });
 }
-// Fullscreen visualizer: Pixel dancers (default) or the classic canvas beat visuals.
-const settingVisualizer = document.getElementById('settingVisualizer');
-const settingVisualizerCrew = document.getElementById('settingVisualizerCrew');
-const settingVisualizerVenue = document.getElementById('settingVisualizerVenue');
-function updateVisualizerSubrows() {
-  const show = visualizerMode === 'dancers';
-  document.getElementById('rowVisualizerCrew')?.classList.toggle('hidden', !show);
-  document.getElementById('rowVisualizerVenue')?.classList.toggle('hidden', !show);
-}
-function setVisualizerMode(mode) {
-  visualizerMode = mode === 'classic' ? 'classic' : 'dancers';
-  safeSet(STORAGE_VISUALIZER_KEY, visualizerMode);
-  if (settingVisualizer) settingVisualizer.value = visualizerMode;
-  updateVisualizerSubrows();
-  syncPixelDancers();
-}
-function setVisualizerCrew(crew) {
-  visualizerCrew = crew === '3' || crew === '5' ? crew : 'auto';
-  safeSet(STORAGE_VISUALIZER_CREW_KEY, visualizerCrew);
-  if (settingVisualizerCrew) settingVisualizerCrew.value = visualizerCrew;
-  pixelDancers?.setCountPref(visualizerCrew);
-}
-function setVisualizerVenue(venue) {
-  visualizerVenue = venue === 'club' || venue === 'alley' ? venue : 'rooftop';
-  safeSet(STORAGE_VISUALIZER_VENUE_KEY, visualizerVenue);
-  if (settingVisualizerVenue) settingVisualizerVenue.value = visualizerVenue;
-  pixelDancers?.setVenue(visualizerVenue);
-}
-if (settingVisualizer) {
-  settingVisualizer.value = visualizerMode;
-  updateVisualizerSubrows();
-  settingVisualizer.addEventListener('change', (e) => setVisualizerMode(e.target.value));
-}
-if (settingVisualizerCrew) {
-  settingVisualizerCrew.value = visualizerCrew;
-  settingVisualizerCrew.addEventListener('change', (e) => setVisualizerCrew(e.target.value));
-}
-if (settingVisualizerVenue) {
-  settingVisualizerVenue.value = visualizerVenue;
-  settingVisualizerVenue.addEventListener('change', (e) => setVisualizerVenue(e.target.value));
+// Fullscreen visualizer: a picture picker in the More sheet and on the fullscreen reel, and a list in Settings.
+const visualsStrip = document.getElementById('visualsStrip');
+const btnVisuals = document.getElementById('btnVisuals');
+
+function toggleVisualsStrip(open = visualsStrip.classList.contains('hidden')) {
+  visualsStrip.classList.toggle('hidden', !open);
+  btnVisuals?.setAttribute('aria-expanded', open ? 'true' : 'false');
+  reelContainer.classList.toggle('picking-visual', open);
+  if (open) visualsStrip.querySelector('[aria-checked="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 
+function visualTile(v, i) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'visual-tile';
+  b.dataset.visual = v.id;
+  b.setAttribute('role', 'radio');
+  b.title = v.hint;
+  const pic = document.createElement('span');
+  pic.className = 'visual-tile-pic';
+  pic.style.backgroundPosition = `${(i % 4) * 100 / 3}% ${Math.floor(i / 4) * 50}%`; // 4 x 3 sheet in icons/visualizers.jpg
+  const name = document.createElement('span');
+  name.className = 'visual-tile-name';
+  name.textContent = v.name;
+  b.append(pic, name);
+  return b;
+}
+for (const host of [visualsStrip, document.getElementById('visualsGrid')]) {
+  host?.append(...VISUALIZERS.map(visualTile));
+  host?.addEventListener('click', (e) => {
+    const tile = e.target.closest('.visual-tile');
+    if (!tile) return;
+    haptic('light');
+    setVisualizerMode(tile.dataset.visual);
+    if (!isReelFullscreen()) { // from the More sheet: show it right away
+      closeMoreSheet({ restoreFocus: false });
+      toggleFullscreen();
+    }
+  });
+  host?.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const tiles = [...host.children];
+    tiles[(tiles.indexOf(document.activeElement) + step + tiles.length) % tiles.length].focus();
+  });
+}
+function markVisualTiles() {
+  document.querySelectorAll('.visual-tile').forEach((b) => b.setAttribute('aria-checked', b.dataset.visual === visualizerMode ? 'true' : 'false'));
+}
+markVisualTiles();
+btnVisuals?.addEventListener('click', () => {
+  haptic('light');
+  if (isReelFullscreen()) toggleVisualsStrip();
+  else { toggleFullscreen(); toggleVisualsStrip(true); }
+});
+document.getElementById('reelStage')?.addEventListener('click', () => toggleVisualsStrip(false));
+
+const settingVisualizer = document.getElementById('settingVisualizer');
+function setVisualizerMode(mode, { save = true } = {}) {
+  visualizerMode = findVisualizer(mode).id;
+  if (save) safeSet(STORAGE_VISUALIZER_KEY, visualizerMode);
+  markVisualTiles();
+  if (settingVisualizer) settingVisualizer.value = visualizerMode;
+  syncVisualizer();
+}
+if (settingVisualizer) {
+  settingVisualizer.replaceChildren(...VISUALIZERS.map((v) => new Option(v.name, v.id)));
+  settingVisualizer.value = visualizerMode;
+  settingVisualizer.addEventListener('change', (e) => setVisualizerMode(e.target.value));
+}
 if (settingRecognitionProvider) {
   const currentProvider = localStorage.getItem('lyricwave_recognition_provider') || CONFIG.RECOGNITION_PROVIDER || 'shazam';
   settingRecognitionProvider.value = currentProvider;
@@ -4497,6 +4654,7 @@ restoreLibraryFile?.addEventListener('change', () => restoreLibrary(restoreLibra
 
 // "Clear All Data" handler: wipes everything LyricWave keeps on this device.
 async function clearAllLocalData() {
+  try { window.LyricWaveNative?.clearNativeData?.(); } catch {}
   try { mic.stop(); } catch {}
   try { engine.stop(); } catch {}
   try { logout(); } catch {}            // Spotify tokens
@@ -4568,9 +4726,7 @@ if (btnResetDefaults) {
     hapticsEnabled = true;
     safeSet(STORAGE_HAPTICS_KEY, 'true');
     if (settingHaptics) settingHaptics.checked = true;
-    setVisualizerMode('dancers');
-    setVisualizerCrew('auto');
-    setVisualizerVenue('rooftop');
+    setVisualizerMode(DEFAULT_VISUALIZER);
 
     // 5. Turn off debug diagnostics
     if (settingDebugMode) {
@@ -5023,6 +5179,32 @@ async function init() {
     }
   } else {
     showSpotifyLoggedOut();
+  }
+
+  if (IS_NATIVE_APP) {
+    setupAndroidApp({
+      activateTab,
+      showAlert,
+      haptic,
+      closeStage: () => closeStage({ userInitiated: true }),
+      reapplyTheme: () => applyTheme(currentTheme),
+      engine: () => engine,
+      listen: startListeningNow,
+      search: (query) => {
+        closeStage({ restoreFocus: false });
+        activateTab('search');
+        searchInput.value = query;
+        if (query) runSearch(query, 0);
+        else searchInput.focus();
+      },
+      resume: (track, positionMs, playing) => {
+        activateTab('search'); // the Now tab would hand the screen to the (silent) music app
+        engine.connectSource(searchSource);
+        searchSource.selectTrack(track, playing);
+        engine.seekMs(positionMs);
+      },
+      backup: libraryBackup
+    });
   }
 
   // 6. First-Run Onboarding Hint

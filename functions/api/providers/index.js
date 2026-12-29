@@ -70,3 +70,8 @@ export function getProviderChain(env = {}, requested = null, input = {}) {
   }
   return chain;
 }
+
+/** True when a backup that listens to the audio itself (ACRCloud / AudD) has its keys set. */
+export function hasAudioBackup(env = {}) {
+  return ['acrcloud', 'audd'].some((name) => getRecognitionProvider(env, name).isConfigured());
+}

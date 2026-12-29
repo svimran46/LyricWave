@@ -90,7 +90,7 @@
     <div class="header">
       <a href="./index.html" class="back-link">← Return to LyricWave</a>
       <h1>Privacy Policy</h1>
-      <span class="date-tag">Last updated: October 8, 2026 • Effective immediately</span>
+      <span class="date-tag">Last updated: December 28, 2026 • Effective immediately</span>
     </div>
 
     <section>
@@ -112,10 +112,10 @@
       </ul>
       <p>Switching to another source, cancelling, or leaving the Microphone tab stops recording and any pending re-listen.</p>
       <ul>
-        <li><strong>Short samples:</strong> each listen lasts at most 12 seconds and stops as soon as the song is found; it is used only to identify the music playing.</li>
-        <li><strong>Fingerprint on your device:</strong> the audio is converted into an acoustic fingerprint on your device. With Shazam (the default) only that fingerprint leaves the device &mdash; never the audio itself. ACRCloud and AudD, if you select them, receive the audio sample.</li>
+        <li><strong>Short samples:</strong> each listen lasts at most 18 seconds and stops as soon as the song is found; it is used only to identify the music playing.</li>
+        <li><strong>Fingerprint on your device:</strong> the audio is converted into an acoustic fingerprint on your device. With Shazam (the default) only that fingerprint leaves the device &mdash; never the audio itself. If Shazam can't find the song and LyricWave has a backup service switched on (ACRCloud or AudD), a sample of up to 12 seconds is sent to that service.</li>
         <li><strong>Desktop app:</strong> the desktop app sends the fingerprint directly to Shazam instead of through our endpoint.</li>
-        <li><strong>Processors:</strong> the fingerprint (or sample) is sent over HTTPS to our recognition endpoint (hosted on Cloudflare) and matched via <strong>Shazam</strong> (<a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener" style="color:var(--accent);">Privacy Policy</a>), <strong>ACRCloud</strong> (<a href="https://www.acrcloud.com/privacy" target="_blank" rel="noopener" style="color:var(--accent);">Privacy Policy</a>) or <strong>AudD</strong> (<a href="https://audd.io/privacy" target="_blank" rel="noopener" style="color:var(--accent);">Privacy Policy</a>), depending on the engine selected in Settings.</li>
+        <li><strong>Processors:</strong> the fingerprint (or sample) is sent over HTTPS to our recognition endpoint (hosted on Cloudflare) and matched via <strong>Shazam</strong> (<a href="https://www.apple.com/legal/privacy/" target="_blank" rel="noopener" style="color:var(--accent);">Privacy Policy</a>), <strong>ACRCloud</strong> (<a href="https://www.acrcloud.com/privacy" target="_blank" rel="noopener" style="color:var(--accent);">Privacy Policy</a>) or <strong>AudD</strong> (<a href="https://audd.io/privacy" target="_blank" rel="noopener" style="color:var(--accent);">Privacy Policy</a>).</li>
         <li><strong>No audio storage:</strong> LyricWave does not keep, log or sell audio samples. Your IP address is used briefly in memory to rate-limit recognition requests and is not stored.</li>
       </ul>
     </section>
@@ -128,8 +128,11 @@
       <ul>
         <li><strong>What is read:</strong> only the active media player's song title, artist, album, artwork link, song length, playback position and play/pause state, and which app is playing.</li>
         <li><strong>What is never read:</strong> the contents of your notifications — messages, codes, emails or anything else. LyricWave's notification listener ignores every notification.</li>
-        <li><strong>Where it goes:</strong> this information stays on your device. Only the song title and artist (and length) are sent to LRCLIB to look up lyrics, the same as for any other source.</li>
+        <li><strong>Where it goes:</strong> this information stays on your device. Only the song title and artist (and length) are sent to LRCLIB, and to the backup lyrics services in section 3 when needed, to look up lyrics, the same as for any other source.</li>
         <li><strong>Controls:</strong> LyricWave's play, pause and seek buttons send those commands to the app you're listening with. You can turn Notification access off at any time in Android Settings → Notifications → Device &amp; app notifications (wording varies by phone).</li>
+        <li><strong>Lyrics outside the app:</strong> if you turn on floating lyrics, the lock screen line or the widget, the app looks up the lyrics of the playing song in the background, with the same lyrics services as the screens inside the app.</li>
+        <li><strong>Sharing to LyricWave:</strong> when you share a Spotify or YouTube link to LyricWave, the app asks that service for the song's title.</li>
+        <li><strong>App updates:</strong> once a day the app asks GitHub whether a new version is out. Nothing about you or your music is sent.</li>
       </ul>
     </section>
 
@@ -153,9 +156,9 @@
     </section>
 
     <section>
-      <h2>2d. Beat-Reactive Pixel Dancers</h2>
+      <h2>2d. Beat-Reactive Visuals</h2>
       <p>
-        The fullscreen pixel dancers follow the song's beat from the existing on-device audio-reactive signal (or lyric rhythm fallback when audio is unavailable). No audio is recorded, stored, or sent anywhere.
+        The fullscreen visuals follow the song's beat from the existing on-device audio-reactive signal (or lyric rhythm fallback when audio is unavailable). No audio is recorded, stored, or sent anywhere.
       </p>
     </section>
 
@@ -164,7 +167,7 @@
       <ul>
         <li><strong>Spotify (optional):</strong> connects through Spotify's OAuth 2.0 PKCE flow and requests <code>user-read-currently-playing</code>, <code>user-read-playback-state</code> and <code>user-read-private</code> (used to show your display name and profile picture). Access and refresh tokens and your cached Spotify profile are stored in this app's <strong>local storage on your device</strong>; they are sent only to Spotify, never to LyricWave servers. You can disconnect in the app or revoke access in your Spotify account settings.</li>
         <li><strong>Last.fm (optional):</strong> the username you enter is sent to the Last.fm API to read your public "now playing" scrobbles and track lengths, and is stored on your device.</li>
-        <li><strong>Lyrics, search and charts:</strong> song titles and artist names are sent to <strong>LRCLIB</strong> (lrclib.net) to fetch lyrics, and search terms, titles and artist names to the <strong>Apple iTunes Search API</strong> for artwork and metadata. Charts for the country you pick are loaded from Apple's public feeds, directly or through our Cloudflare endpoint.</li>
+        <li><strong>Lyrics, search and charts:</strong> song titles and artist names are sent to <strong>LRCLIB</strong> (lrclib.net) to fetch lyrics. When it has none, they also go through our Cloudflare endpoint to <strong>Musixmatch</strong> (if switched on; showing its lyrics also loads a small image from musixmatch.com that counts the view), <strong>NetEase Cloud Music</strong> (music.163.com) and <strong>Lyrics.ovh</strong>. Search terms, titles and artist names go to the <strong>Apple iTunes Search API</strong> for artwork and metadata. Charts for the country you pick are loaded from Apple's public feeds, directly or through our Cloudflare endpoint.</li>
         <li><strong>Library:</strong> the songs you play are saved in a library on your device (IndexedDB). To match each song to open music data, its title, artist, length and ISRC code are sent to <strong>MusicBrainz</strong> (musicbrainz.org), usually through our Cloudflare endpoint; opening an artist also loads their public description from <strong>Wikidata</strong>, their photo from <strong>Wikimedia Commons</strong>, and similar artists from <strong>ListenBrainz</strong> (labs.api.listenbrainz.org, sent only the artist's MusicBrainz id), and cover images load from the <strong>Cover Art Archive</strong>. Your library itself never leaves your device, and "Clear All Data" deletes it.</li>
         <li><strong>Free music:</strong> when you search Free music, your search words go to <strong>Openverse</strong> (api.openverse.org, run by WordPress.org). Songs you play stream straight from the site that hosts them (for example Jamendo or Wikimedia Commons), which sees your IP address like any website. Nothing is downloaded for offline use.</li>
         <li><strong>Backups:</strong> a library backup is a file you create and keep yourself. LyricWave never uploads it; restoring reads it on your device only.</li>

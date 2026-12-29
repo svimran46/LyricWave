@@ -2,7 +2,7 @@
  * LyricWave Service Worker (PWA Offline & Shell Caching)
  */
 
-const CACHE_NAME = 'lyricwave-v40';
+const CACHE_NAME = 'lyricwave-v41';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -30,9 +30,13 @@ const STATIC_ASSETS = [
   './backup.js',
   './mic.js',
   './shazam-core.js',
-  './pixel-dancers.js',
   './search.js',
   './song-match.js',
+  './visualizers.js',
+  './song-visuals.js',
+  './android-app.js',
+  './butterchurn.min.js',
+  './butterchurn-presets.js',
   './translation.js',
   './mini-window.js',
   './lyric-video.js',
@@ -44,7 +48,10 @@ const STATIC_ASSETS = [
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-192.png',
-  './icons/icon-512.png'
+  './icons/icon-512.png',
+  './icons/visualizers.jpg',
+  './icons/grain.png',
+  './icons/lumen.woff2'
 ];
 
 self.addEventListener('install', (event) => {

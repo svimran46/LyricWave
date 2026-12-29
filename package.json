@@ -1,14 +1,14 @@
 {
   "name": "lyricwave",
-  "version": "1.0.0",
-  "description": "Real-time synchronized lyrics companion with OLED reel visualizer across Spotify, Microphone, Last.fm, and Search.",
+  "version": "1.2.0",
+  "description": "Live synced lyrics for any song",
   "type": "module",
   "main": "desktop/main.cjs",
   "scripts": {
     "start": "electron desktop/main.cjs",
     "build": "echo Static site ready",
     "build:web": "node scripts/build-web.mjs",
-    "test": "node test-architecture.js && node test-lyrics.js && node test-mic.js && node test-providers.js && node test-shazam.js && node test-reel.js && node test-sources.js && node test-regressions.js && node test-phone.js && node test-audio-reactive.js && node test-visuals.js && node test-kinetic.js && node test-lyric-styles.js && node test-updates.js && node test-card.js && node test-library.js && node test-openverse.js && node test-user-lyrics.js && node test-queue.js && node test-playlists.js && node test-backup.js && node test-translate.js && node test-android-assets.js && node test-new-features.js",
+    "test": "node test-architecture.js && node test-lyrics.js && node test-mic.js && node test-providers.js && node test-shazam.js && node test-reel.js && node test-sources.js && node test-regressions.js && node test-phone.js && node test-audio-reactive.js && node test-visuals.js && node test-kinetic.js && node test-lyric-styles.js && node test-updates.js && node test-card.js && node test-library.js && node test-openverse.js && node test-user-lyrics.js && node test-queue.js && node test-playlists.js && node test-backup.js && node test-translate.js && node test-android-assets.js && node test-new-features.js && node test-visualizers.js && node test-android-native.js && node test-lyric-backups.js",
     "publish:web": "node scripts/publish-web.mjs stable",
     "publish:web:test": "node scripts/publish-web.mjs test",
     "test:e2e": "playwright test",
@@ -33,7 +33,19 @@
       "!dist-desktop/**",
       "!work/**",
       "!inputs/**",
-      "!scripts/**"
+      "!scripts/**",
+      "!docs/**",
+      "!screenshots/**",
+      "!.*",
+      "!.well-known/**",
+      "!twa-manifest.json",
+      "!dist/**",
+      "!*.md",
+      "!test-recognition.html",
+      "!playwright.config.js",
+      "!create-icons.js",
+      "!_headers",
+      "!_redirects"
     ],
     "win": {
       "target": [

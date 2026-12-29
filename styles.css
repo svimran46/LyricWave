@@ -14,7 +14,7 @@
   --text: #ffffff;
   --text-muted: rgba(255, 255, 255, 0.65);
   --accent: #ac58e9; /* Vibe Purple */
-  --accent-contrast: #ffffff;
+  --accent-contrast: #000000; /* 5.4:1; white was 3.9:1 */
   --lyric-active: #ffffff;
   --lyric-dim: rgba(255, 255, 255, 0.45);
   --wave-1: #ac58e9; /* Vibe Purple */
@@ -337,7 +337,7 @@
   --text: #ffffff;
   --text-muted: rgba(255, 255, 255, 0.65);
   --accent: #ac58e9; /* Vibe Purple */
-  --accent-contrast: #ffffff;
+  --accent-contrast: #000000; /* 5.4:1; white was 3.9:1 */
   --lyric-active: #ffffff;
   --lyric-dim: rgba(255, 255, 255, 0.45);
   --wave-1: #ac58e9; /* Vibe Purple */
@@ -8127,8 +8127,8 @@ body.stage-open .reel-line-box {
 @supports (color: color-mix(in srgb, red, blue)) {
   .stage .reel-line-box::before {
     background:
-      radial-gradient(60% 90% at 25% 50%, color-mix(in srgb, var(--wave-1) 60%, transparent), transparent 70%),
-      radial-gradient(60% 90% at 75% 50%, color-mix(in srgb, var(--wave-2) 55%, transparent), transparent 70%);
+      radial-gradient(50% 70% at 36% 50%, color-mix(in srgb, var(--wave-1) 60%, transparent), transparent 70%),
+      radial-gradient(50% 70% at 64% 50%, color-mix(in srgb, var(--wave-2) 55%, transparent), transparent 70%);
   }
 }
 
@@ -9079,6 +9079,7 @@ body.stage-open .toast-region {
   }
 
   /* karaoke becomes a plain highlight */
+  .reel-container[data-anim="gold"] .reel-word,
   .reel-container[data-anim="karaoke"] .reel-word.current {
     background: none !important;
     color: var(--reel-word-revealed) !important;
@@ -9791,11 +9792,6 @@ body.stage-open .toast-region {
   to { opacity: 0; }
 }
 
-/* The desktop app's frameless title bar sits above the drawer's header */
-.is-desktop #settingsBackdrop.settings-drawer #settingsDialog.modal-dialog {
-  padding-top: 8px;
-}
-
 .drawer-nav-group {
   display: flex;
   flex-direction: column;
@@ -9848,45 +9844,6 @@ body.stage-open .toast-region {
   #settingsBackdrop.settings-drawer.is-closing #settingsDialog.modal-dialog {
     animation: none !important;
     transition: none;
-  }
-}
-
-/* =====================================================================
-   Cinematic 32-bit Pixel Dancers fullscreen stage (below lyrics)
-   ===================================================================== */
-.pixel-dancers-canvas {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: var(--safe-b, 0px);
-  width: 100%;
-  height: var(--dancer-stage-h, 172px);
-  z-index: 4;
-  pointer-events: none;
-  display: none;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-}
-
-.reel-container[data-visualizer="dancers"]:fullscreen,
-.reel-container[data-visualizer="dancers"].is-pseudo-fs {
-  --dancer-stage-h: clamp(132px, 22vh, 184px);
-}
-
-.reel-container[data-visualizer="dancers"]:fullscreen .reel-stage,
-.reel-container[data-visualizer="dancers"].is-pseudo-fs .reel-stage {
-  padding-bottom: calc(var(--dancer-stage-h, 172px) + var(--safe-b, 0px));
-}
-
-.reel-container[data-visualizer="dancers"]:fullscreen .pixel-dancers-canvas,
-.reel-container[data-visualizer="dancers"].is-pseudo-fs .pixel-dancers-canvas {
-  display: block;
-}
-
-@media (max-height: 520px) {
-  .reel-container[data-visualizer="dancers"]:fullscreen,
-  .reel-container[data-visualizer="dancers"].is-pseudo-fs {
-    --dancer-stage-h: clamp(92px, 26vh, 128px);
   }
 }
 
@@ -11000,6 +10957,98 @@ a.library-badge--free:focus-visible {
   100% { opacity: 1; }
 }
 
+/* gold: every line starts in the dark. Each word comes up grey, then ignites white-hot with a yellow
+   halo and stays lit, and its light slowly reveals the cover behind the lyrics (--lit, 0 to 1). */
+@font-face {
+  font-family: "Lumen";
+  src: url("icons/lumen.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+.reel-container[data-anim="gold"] {
+  --reel-font: "Lumen", "Playfair Display", Georgia, serif;
+  --gold: 255, 216, 16;
+}
+
+.gold-scene { display: none; }
+.reel-container[data-anim="gold"]:not([data-visual-lyric]) .gold-scene {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #050403;
+  -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent);
+  mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent);
+}
+
+.gold-scene::before,
+.gold-scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transition: opacity 0.7s ease-out;
+}
+
+.gold-scene::before {
+  background-image: linear-gradient(rgb(var(--gold)), rgb(var(--gold))), linear-gradient(#fff, #fff), var(--cover, none);
+  background-blend-mode: multiply, saturation, normal;
+  background-size: cover;
+  background-position: center;
+  opacity: calc(var(--lit, 0) * 0.42);
+  -webkit-mask-image: radial-gradient(ellipse 90% 55% at 42% 42%, #000, transparent);
+  mask-image: radial-gradient(ellipse 90% 55% at 42% 42%, #000, transparent);
+}
+
+.gold-scene:not(.has-cover)::before { display: none; }
+
+.gold-scene::after {
+  background: radial-gradient(ellipse 95% 38% at 38% 40%, rgba(var(--gold), 0.46), rgba(var(--gold), 0.14) 48%, transparent 78%);
+  opacity: var(--lit, 0);
+}
+
+/* Light themes: the dark scene becomes a card, so the light still has a night to shine in. */
+[data-theme="paper"] .reel-container[data-anim="gold"]:not([data-visual-lyric]) .gold-scene {
+  -webkit-mask-image: none;
+  mask-image: none;
+  border-radius: var(--radius-lg, 20px);
+  inset: 0 var(--space-2) 32px;
+}
+
+.reel-container[data-anim="gold"]:not([data-visual-lyric]) .reel-canvas { display: none; }
+.reel-container[data-anim="gold"]:not([data-visual-lyric]) :is(.reel-ambient-line, .reel-queue, .reel-line-translation) {
+  color: rgba(255, 252, 240, 0.52) !important;
+  text-transform: lowercase;
+}
+[data-theme="paper"] .reel-container[data-anim="gold"]:not([data-visual-lyric]) .reel-visuals-btn { color: rgba(255, 252, 240, 0.8); }
+
+.reel-container[data-anim="gold"] .reel-line-text {
+  font-size: calc(var(--fs-lyric-active) * 1.18 * var(--lyrics-font-scale)); /* the letters are narrow, so the line stays as wide as before */
+  font-weight: 400;
+  -webkit-text-stroke: 0.012em currentColor;
+  line-height: 1.2;
+  letter-spacing: 0.005em;
+  text-transform: lowercase;
+}
+
+.reel-container[data-anim="gold"] .reel-word {
+  color: rgba(226, 228, 240, 0.2) !important;
+  -webkit-text-fill-color: currentColor;
+  background: none;
+  transform: none;
+  filter: none;
+  mix-blend-mode: screen; /* one word's halo must not tint the white of the next */
+  text-shadow: 0 0 0.06em rgba(var(--gold), 0), 0 0 0.2em rgba(var(--gold), 0), 0 0 0.55em rgba(var(--gold), 0), 0 0 1.5em rgba(var(--gold), 0);
+  transition: color 0.22s ease-out, text-shadow 0.5s ease-out 0.08s;
+}
+
+.reel-container[data-anim="gold"] .reel-word:is(.current, .revealed) {
+  color: #fffef6 !important;
+  text-shadow: 0 0 0.06em rgba(var(--gold), 0.9), 0 0 0.2em rgba(var(--gold), 0.85), 0 0 0.55em rgba(var(--gold), 0.8), 0 0 1.5em rgba(var(--gold), 0.75);
+}
+
 /* flip: each word flips up into place in 3D as it is sung */
 .reel-container[data-anim="flip"] .reel-line-text {
   perspective: 700px;
@@ -11230,23 +11279,27 @@ a.library-badge--free:focus-visible {
   color: #A4DEF8;
 }
 
-/* Subtle topographic contour lines shared across the three Wrapped 2026 themes */
-:is([data-theme="indigo"], [data-theme="coral-prism"], [data-theme="neon-contour"]) body::before {
-  height: 100vh;
-  height: 100dvh;
-  background: var(--stage-bg);
-}
-
-:is([data-theme="indigo"], [data-theme="coral-prism"], [data-theme="neon-contour"]) body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 9998;
-  opacity: 0.05;
-  background-repeat: repeat;
-  background-size: 160px 160px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+/* Backdrop for every theme: one soft light at the top (album colours in Adaptive) with a fine grain
+   inside it, fading to the plain background before the middle of the screen. The lyrics, lists and
+   player controls below stay clean. The grain tile is 96px so one grain is about one phone pixel;
+   larger sizes look like TV static. Painted once: no blur, blend modes or extra layers. */
+:root { --grain: url("icons/grain.png") 0 0 / 96px 96px repeat; --bd: 1; }
+:is([data-theme="mono"], [data-theme="pixel"], [data-theme="vinyl"]) { --bd: 0.6; }
+:is([data-theme="neon"], [data-theme="minimal"]) { --bd: 0.8; }
+[data-theme="paper"] { --bd: 0.6; }
+@media (prefers-contrast: more) { :root { --grain: linear-gradient(transparent, transparent); } }
+@supports (background: color-mix(in srgb, red 10%, blue)) {
+  :root, .native #activePlaybackView.stage {
+    --backdrop:
+      linear-gradient(to bottom, transparent 14%, var(--bg) 62%),
+      var(--grain),
+      radial-gradient(ellipse 120% 58% at 22% -10%, color-mix(in srgb, var(--wave-1) calc(58% * var(--bd)), transparent), transparent 80%),
+      radial-gradient(ellipse 70% 36% at 108% 6%, color-mix(in srgb, var(--wave-2) calc(26% * var(--bd)), transparent), transparent 76%),
+      var(--bg);
+  }
+  body::before { height: 100vh; height: 100lvh; background: var(--backdrop); }
+  #activePlaybackView.stage { background: var(--backdrop); }
+  .stage .stage-artist { color: color-mix(in srgb, var(--text) 88%, transparent); }  /* sits on the brightest corner */
 }
 
 /* Topographic contour ring watermark on the main stage for Wrapped 2026 look */
@@ -11567,3 +11620,308 @@ a.library-badge--free:focus-visible {
 @media (min-width: 768px) {
   .stage-tip { width: min(calc(100% - 2 * var(--gutter)), 720px); margin-inline: auto; box-sizing: border-box; }
 }
+
+/* =====================================================================
+   Computer layout: pages fill the window, lyrics sit beside the stage
+   ===================================================================== */
+@media (min-width: 1024px) {
+  main.card { min-height: calc(100vh - 4rem); min-height: calc(100dvh - 4rem); }
+  .search-results-list { max-height: none; overflow: visible; }
+  .connect-panel, #panelConnect, #panelLastfm, #panelSpotify, #panelPhone { width: 100%; max-width: 680px; margin-inline: auto; }
+  body.has-mini-player { padding-bottom: 7rem; }
+
+  /* The lyrics button says what it does instead of showing a bare icon */
+  .btn-chart-play--icon:not(.add-to-playlist) { width: auto; padding: 0 var(--space-4) 0 var(--space-3); gap: 6px; }
+  .btn-chart-play--icon:not(.add-to-playlist) .btn-label {
+    position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; clip-path: none;
+  }
+}
+
+@media (min-width: 1280px) {
+  .charts-list-wrap,
+  .library-list,
+  .search-results-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .charts-list-wrap > :not(.chart-song-card),
+  .search-results-list > :not(.search-item),
+  .library-list > :only-child { grid-column: 1 / -1; }
+}
+
+/* Now playing: big line on the left, every line of the song on the right */
+@media (min-width: 1100px) and (min-height: 560px) {
+  #activePlaybackView.stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(380px, 34vw, 620px);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    overflow: hidden;
+  }
+  .stage > .stage-header { grid-column: 1 / -1; padding-inline: var(--space-8); animation: none; background: transparent; }
+  .stage > .stage-hero { grid-column: 1; grid-row: 2; height: auto; min-height: 0; }
+  .stage > .control-dock { grid-column: 1 / -1; grid-row: 3; }
+  .stage > .lyrics-card {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: stretch;
+    width: auto;
+    min-height: 0;
+    margin: 0 var(--space-8) 0 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .stage > .lyrics-card > .lyrics-viewport { flex: 1 1 0; min-height: 0; max-height: none; }
+  .stage .reel-box-anchor { max-width: 760px; }
+}
+
+/* Small lyrics view (the desktop app's mini window) */
+.lw-mini-host { display: none; }
+body.is-mini-player .lw-mini-host {
+  position: fixed;
+  inset: var(--titlebar-h, 0px) 0 0;
+  z-index: 9000;
+  display: flex;
+  background: var(--bg);
+}
+
+/* Desktop app: everything sits below its title bar (added by desktop/preload.cjs) */
+@media screen {
+  html.is-desktop { --titlebar-h: 38px; scroll-padding-top: 38px; }
+  html.is-desktop body { padding-top: calc(var(--titlebar-h) + var(--space-4)); }
+  html.is-desktop .brand { top: calc(var(--titlebar-h) + var(--space-4)); max-height: calc(100vh - var(--titlebar-h) - 2rem); }
+  html.is-desktop main.card { min-height: calc(100vh - var(--titlebar-h) - 3rem); }
+  html.is-desktop #activePlaybackView.stage,
+  html.is-desktop .modal-backdrop,
+  html.is-desktop #settingsBackdrop,
+  html.is-desktop #moreSheetBackdrop { top: var(--titlebar-h); height: auto; }
+  html.is-desktop #settingsBackdrop.settings-drawer #settingsDialog.modal-dialog { height: calc(100vh - var(--titlebar-h)) !important; max-height: none !important; }
+}
+
+/* Slim scrollbars in the theme's colours instead of the browser's grey ones */
+@media (hover: hover) and (pointer: fine) {
+  html, .sheet, .sheet-body, .modal-body, .modal-dialog, .lyrics-viewport, .tap-sync-lines, .recent-songs-list, textarea {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--text-muted) 45%, transparent) transparent;
+  }
+}
+
+.lyrics-credit-link { color: var(--accent); white-space: nowrap; }
+
+/* =====================================================================
+   Song visualizers (visualizers.js) and their picture picker
+   ===================================================================== */
+.song-visual-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+.reel-container[data-visual-lyric] :is(.reel-canvas, .stage-art-backdrop, .reel-ambient-line, .fs-visuals-canvas),
+.reel-container[data-visual-lyric] .fs-laser { display: none !important; }
+.reel-container[data-visual-lyric] .reel-stage { padding: 0; }
+.reel-container[data-visual-lyric] .reel-box-anchor {
+  position: absolute;
+  left: 50%;
+  top: auto;
+  bottom: calc(4% + var(--safe-b, 0px));
+  transform: translateX(-50%);
+  width: min(92%, 1100px);
+  max-width: none;
+  grid-area: auto;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  flex: none;
+  z-index: 3;
+}
+/* White words over any picture; a lyric colour picked in Settings (set inline) still wins */
+.reel-container[data-visual-lyric] { --reel-word-revealed: #fff; --reel-word-unrevealed: rgba(255, 255, 255, 0.62); }
+.reel-container[data-visual-lyric]:not([data-anim="gold"]) .reel-word {
+  color: var(--reel-word-unrevealed) !important;
+  -webkit-text-fill-color: currentColor !important;
+  background: none !important;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7) !important;
+}
+.reel-container[data-visual-lyric]:not([data-anim="gold"]) .reel-word:is(.current, .revealed) { color: var(--reel-word-revealed) !important; }
+.reel-container[data-visual-lyric="top"] .reel-box-anchor { bottom: auto; top: calc(9% + var(--safe-t, 0px)); }
+.reel-container[data-visual-lyric="none"] .reel-box-anchor,
+.reel-container.visual-finale .reel-box-anchor { display: none; }
+.reel-container[data-visual-lyric] .reel-line-box { background: none; border: 0; box-shadow: none; backdrop-filter: none; min-height: 0; padding: 0; }
+.reel-container[data-visual-lyric] .reel-line-box::before,
+.reel-container[data-visual-lyric] .reel-line-box::after { display: none; }
+.reel-container[data-visual-lyric] .reel-line-text { font-size: calc(clamp(1.35rem, 4.2vmin + 0.5rem, 3.2rem) * var(--lyrics-font-scale)); text-shadow: 0 2px 14px rgba(0, 0, 0, 0.55); --lyric-active: #fff; color: #fff; }
+.reel-container[data-visual-lyric] .reel-line-translation { color: rgba(255, 255, 255, 0.85); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
+
+.reel-visuals-btn {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-4);
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border-highlight);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  font: 600 14px/1 var(--font-ui);
+  cursor: pointer;
+}
+.reel-container:is(:fullscreen, .is-pseudo-fs) .reel-visuals-btn { top: calc(var(--space-3) + var(--safe-t)); right: calc(var(--space-3) + var(--safe-r) + var(--tap) + var(--space-2)); }
+.reel-visuals-btn:focus-visible, .visual-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The controls step back while nobody touches the screen */
+.reel-visuals-btn, .reel-fs-exit { transition: opacity 0.4s linear; }
+body.fullscreen-reel-mode.cursor-idle .reel-container[data-visual-lyric]:not(.picking-visual) :is(.reel-visuals-btn, .reel-fs-exit):not(:focus-visible) { opacity: 0; }
+
+.visuals-strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 19;
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) calc(var(--space-4) + var(--safe-b, 0px));
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  background: rgba(10, 10, 14, 0.88);
+}
+.visuals-strip.hidden { display: none; }
+.visuals-strip .visual-tile { flex: 0 0 132px; scroll-snap-align: center; color: #fff; }
+.picking-visual[data-visual-lyric="bottom"] .reel-box-anchor { bottom: calc(150px + var(--safe-b, 0px)); }
+.visuals-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--space-3); padding: var(--space-2) 0; }
+.visual-tile { min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: 600 13px/1.3 var(--font-ui); text-align: left; cursor: pointer; }
+.visual-tile-pic { display: block; aspect-ratio: 16 / 10; margin-bottom: 6px; border-radius: 10px; background: #222 url('icons/visualizers.jpg') 0 0 / 400% 300%; border: 2px solid transparent; background-origin: border-box; }
+.visual-tile[aria-checked="true"] .visual-tile-pic { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+
+/* =====================================================================
+   Android app (html.native, set by android-app.js)
+   ===================================================================== */
+.native-only { display: none; }
+.native .theme-swatch-card.native-only { display: flex; }
+.theme-swatch-card[data-theme-card="system"] { --sw-bg: linear-gradient(135deg, #f5f5f0 50%, #16163a 50%); --sw-accent: #2563eb; --sw-text: #7c86a8; --sw-border: rgba(128, 128, 160, 0.5); --sw-w1: #2563eb; --sw-w2: #d8f34e; }
+.theme-swatch-card[data-theme-card="material"] { --sw-bg: linear-gradient(135deg, #1c1b1f, #3b3550); --sw-accent: #d0bcff; --sw-text: #f4eff4; --sw-border: rgba(208, 188, 255, 0.45); --sw-w1: #d0bcff; --sw-w2: #efb8c8; }
+
+/* Android asks for 48dp targets */
+.native { --tap: 48px; --btn-h-sm: 48px; --btn-h-md: 48px; --ui-zoom: 1; }
+.native :is(button, select, summary, input[type="search"], input[type="text"], .btn, .chip) { min-height: 48px; }
+.native :is(.stage-collapse, .btn-icon-round, .btn-hamburger, .btn-close-modal, .toast-close, .btn-clear-search, .btn-chart-play--icon, .btn-start-track, .dock-btn) { min-width: 48px; }
+.native .switch { position: relative; }
+.native .switch::after { content: ""; position: absolute; inset: -12px 0; }
+.native .set-row { min-height: 56px; }
+
+/* Grey secondary text: lilac on indigo made everything look like a link */
+.native:is([data-theme="indigo"], [data-theme="coral-prism"], [data-theme="neon-contour"]) { --text-muted: #c3c4d2; --lyric-dim: rgba(214, 215, 228, 0.7); --reel-word-unrevealed: rgba(214, 215, 228, 0.7); }
+
+/* Large text setting: bars grow with the text instead of cutting it off */
+.native {
+  --bottom-nav-h: calc(64px + 20px * (var(--ui-zoom) - 1));
+  --stage-header-h: calc(56px + 34px * (var(--ui-zoom) - 1));
+}
+.native .source-tab .tab-label { line-height: 1.25; }
+.native :is(.stage-title, .stage-artist) { line-height: 1.25; }
+
+.now-extras { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
+.now-apps { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-2); }
+.now-apps.hidden { display: none; }
+.native { --fs-lyric-active: clamp(1.5rem, 1.25rem + 1.6vw, 2.25rem); }
+.now-listen { font-size: var(--fs-base); display: flex; align-items: center; justify-content: center; gap: var(--space-2); }
+#panelSearch .now-listen { margin-top: var(--space-3); }
+.now-live .set-row-label { display: block; }
+.now-live .set-row-sub, #rowAppUpdate .set-row-sub { display: block; margin-top: 2px; }
+.native #panelPhone .sidebar-recent-section:not(.hidden) { display: block; margin-top: var(--space-5); }
+.setup-steps { list-style: decimal; }
+
+.dock-song { display: none; }
+.native[data-source="phone"] .dock-song { display: grid; place-items: center; }
+/* Seven buttons don't fit: the music app's own songs matter more than 5-second jumps and sharing (also under More) */
+.native[data-source="phone"] :is(#btnSeekBack, #btnSeekForward) { display: none; }
+.native .stage { transition: transform 0.18s ease-out; overscroll-behavior-y: contain; }
+.native.app-updates #btnCheckUpdates { display: none; }
+.native.app-updates #secUpdates .set-row:has(:is(#updInstalled, #updLatest, #updChannel)) { display: none; }
+.native #settingsBackdrop .drawer-nav-item { display: none; min-height: 48px; }
+.native #settingsBackdrop .drawer-nav-item[data-drawer-tab="connect"] { display: flex !important; }
+.native #settingsBackdrop :is(.theme-swatch-card, .set-btn, .set-select, .modal-footer .btn, summary) { min-height: 48px; }
+.native #settingsBackdrop summary { display: flex; align-items: center; }
+.native #settingsBackdrop.settings-drawer :is(.set-row-label, .settings-label, .drawer-nav-item, .theme-swatch-name, .set-btn, .set-select) { font-size: 13px; white-space: normal; }
+.native #settingsBackdrop.settings-drawer #rowAppUpdate .set-row-sub { display: block !important; font-size: 12px; }
+.native { --mini-h: calc(60px + 24px * (var(--ui-zoom) - 1)); }
+.native .set-btn { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; }
+.native .btn-text-link { min-width: 48px; }
+.setup-steps > li::before { display: none; }
+#phoneNowCard:not(.hidden) ~ .now-extras .now-apps { display: none; } /* a song is already playing */
+.native .toast { flex-wrap: wrap; }
+.native .toast-msg { flex: 1 1 9em; display: block; -webkit-line-clamp: none; max-height: none; }
+.native .phone-now-card { flex-wrap: wrap; }
+.native .phone-now-meta { flex: 1 1 7em; }
+@media (prefers-reduced-motion: reduce) { .native .stage { transition: none; } }
+
+/* =====================================================================
+   Android look. The lyrics are the one bold thing; everything else is quiet:
+   plain rows instead of boxed cards, one filled button per screen, sentence-case
+   headings, one accent colour, and a song screen lit by the album cover.
+   ===================================================================== */
+
+/* Top bar: the page's name on the left, settings on the right */
+.native .brand-left { flex-direction: row; }
+.native .brand-icon { display: none; }
+.native .btn-hamburger { order: 2; margin: 0 -12px 0 auto; background: none; border-color: transparent; }
+.native .brand-title { font-size: 1.5rem; letter-spacing: -0.02em; background: none; color: var(--text); -webkit-text-fill-color: currentColor; }
+.native :is(#panelCharts, #panelLibrary) .panel-title { display: none; }
+
+/* Song screen */
+.native .stage { --wave-1: var(--cover-1, inherit); --wave-2: var(--cover-2, inherit); }
+.native .stage-collapse:focus-visible { outline: none; background: var(--fill-2); } /* focused by the app when the screen opens */
+.native .source-chip { background: none; border-color: transparent; padding-inline: 0; letter-spacing: 0; text-transform: none; }
+.native .control-dock .time-label { font-family: var(--font-ui); }
+.native .reel-container:not([data-visual-lyric], :fullscreen, .is-pseudo-fs) .reel-visuals-btn { background: none; border-color: transparent; padding: 0 var(--space-3); right: var(--space-1); color: var(--text-muted); }
+.native .stage .reel-container:not([data-visual-lyric]) .reel-line-box { background: none; border: 0; box-shadow: none; padding: 0; min-height: 0; border-radius: 0; }
+.native .stage .reel-container:not([data-visual-lyric]) .reel-line-box::before,
+.native .reel-container:not([data-visual-lyric]) .reel-stage::before { display: none; }
+.native .stage .reel-container:not([data-visual-lyric]) :is(.reel-line-box, .reel-line-text, .reel-ambient-line) { text-align: left; justify-content: flex-start; align-items: flex-start; }
+.native .stage .reel-container:not([data-visual-lyric]) .reel-word { margin: 0 0.28em 0 0; }
+.native .stage .reel-container:not([data-visual-lyric]) .reel-stage { grid-template-rows: minmax(0, 2fr) auto minmax(0, 3fr); padding-inline: calc(var(--gutter) + 4px); }
+.native .stage .reel-container:not([data-visual-lyric]) .reel-box-anchor { margin: var(--space-4) 0; }
+.reel-upcoming { grid-row: 3; width: 100%; z-index: 2; display: grid; gap: var(--space-4); align-content: start; }
+.native .stage .reel-upcoming > .reel-ambient-line { grid-row: auto; }
+.native .stage .reel-queue { opacity: 0.9; }
+.native .stage .reel-queue ~ .reel-queue { opacity: 0.76; }
+.reel-container[data-visual-lyric] .reel-upcoming { display: none; }
+.native .reel-container:not([data-visual-lyric]) .reel-canvas { transform: translateY(38%); opacity: 0.7; } /* the wave runs under the lyrics, not through them */
+
+/* Now: the song is the page; the mini player would only repeat it */
+.native[data-tab="phone"] #panelPhone:has(#phoneNowCard:not(.hidden)) ~ * .mini-player,
+.native[data-tab="phone"]:has(#phoneNowCard:not(.hidden)) .mini-player { display: none; }
+.native #panelPhone .lastfm-card:has(~ #phoneNowCard:not(.hidden)) { background: none; border: 0; box-shadow: none; padding: 0; }
+.native #panelPhone .lastfm-card:has(~ #phoneNowCard:not(.hidden)) :is(.lastfm-icon-badge, .lastfm-mode-pill, .lastfm-desc) { display: none; }
+.native #panelPhone .lastfm-card:has(~ #phoneNowCard:not(.hidden)) .lastfm-header { margin: 0; }
+.native #panelPhone .lastfm-card:has(~ #phoneNowCard:not(.hidden)) .lastfm-title { font-size: var(--fs-base); font-weight: 500; color: color-mix(in srgb, var(--text) 82%, transparent); }
+.native .phone-now-card { flex-direction: column; align-items: stretch; gap: var(--space-4); padding: 0; border: 0; border-radius: 0; background: none; }
+.native .phone-now-art { flex: none; width: min(100%, 27dvh); height: auto; aspect-ratio: 1; border-radius: 12px; }
+.native .phone-now-meta { flex: none; }
+.native .phone-now-title { font-size: 1.375rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; }
+.native .phone-now-artist { font-size: var(--fs-md); }
+/* 3-line song block: cover, names, then lyrics + play side by side */
+.native .phone-now-actions { display: flex; align-items: center; gap: var(--space-3); }
+.native .phone-now-actions .btn { flex: 1 1 auto; }
+.native .phone-now-play { flex: none; width: 48px; height: 48px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--fill-2); color: var(--text); }
+.native #btnPhoneNowOpen { background: var(--accent); border-color: transparent; color: var(--accent-contrast); }
+.native .now-live { background: none; border: 0; border-radius: 0; }
+.native .now-live .set-row { padding-inline: 0; }
+
+/* Lists: plain rows, no boxes. The row itself opens the song. */
+.native :is(.chart-song-card, .search-item, .recent-song-item) { background: none; border-color: transparent; border-radius: 0; padding-inline: 0; box-shadow: none; }
+.native :is(.chart-song-card, .search-item, .recent-song-item):active { background: var(--fill-1); transform: none; }
+.native :is(.charts-list-wrap, .search-results-list, .library-list) { gap: 0; }
+.native .chart-rank-number,
+.native .chart-song-card:is(.rank-1, .rank-2, .rank-3) .chart-rank-number { font: 600 var(--fs-md)/1 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.native :is(.chart-song-card, .search-item) :is(.btn-chart-play:not(.add-to-playlist), .btn-start-track) { background: none; border-color: transparent; box-shadow: none; color: var(--text-muted); }
+.native .lyrics-badge--sm.synced { background: none; border-color: transparent; padding: 0; color: var(--text-muted); }
+.native .library-mode-bar { flex-wrap: nowrap; }
+
+/* Quiet secondary buttons, headings and links */
+.native .mini-player { border-color: var(--border); }
+.native :is(.sidebar-recent-title, .sheet-section > h3, .set-section-title),
+.native #settingsBackdrop.settings-drawer .set-section-title { text-transform: none; letter-spacing: 0; font-size: var(--fs-base); font-weight: 600; color: var(--text-muted); }
+.native .btn-text-link { color: var(--accent); text-decoration: none; }
+
+/* Settings is a full page, closed with X or Back */
+.native #settingsBackdrop.settings-drawer #settingsDialog.modal-dialog { width: 100%; max-width: none; border: 0; border-radius: 0; box-shadow: none; padding: env(safe-area-inset-top, 0px) var(--space-3) 0; }
+.native #settingsBackdrop.settings-drawer .modal-footer { display: none; }
+/* one left and right edge for every heading, row and slider */
+.native #settingsBackdrop.settings-drawer :is(.set-section-title, .set-row, .set-block, .drawer-nav-item) { margin-inline: 0; padding-inline: 4px; }

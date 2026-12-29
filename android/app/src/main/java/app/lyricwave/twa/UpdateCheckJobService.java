@@ -17,7 +17,7 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 
 /**
- * Looks for a new web bundle about every 30 minutes while the app is closed (it also runs after a
+ * Looks for a new version once a day while the app is closed (it also runs after a
  * reboot) and, when a verified one has been downloaded, shows a "LyricWave update ready"
  * notification. Tapping it opens the app straight onto the new version
  * (MainActivity.EXTRA_APPLY_WEB_UPDATE). Nothing is applied without that tap.
@@ -27,7 +27,7 @@ public class UpdateCheckJobService extends JobService {
     static final String CHANNEL_ID = "web_updates";
     static final int JOB_ID = 4711;
     private static final int NOTIFICATION_ID = 4712;
-    private static final long INTERVAL_MS = 30L * 60 * 1000;
+    private static final long INTERVAL_MS = 24L * 60 * 60 * 1000;
     private volatile boolean stopped;
 
     /** Schedules the periodic check once; harmless to call on every launch. */
@@ -35,7 +35,8 @@ public class UpdateCheckJobService extends JobService {
         JobScheduler scheduler = (JobScheduler) context.getSystemService(Context.JOB_SCHEDULER_SERVICE);
         if (scheduler == null) return;
         for (JobInfo pending : scheduler.getAllPendingJobs()) {
-            if (pending.getId() == JOB_ID) return;
+            // Versions before 2.0 checked every 30 minutes: replace that job
+            if (pending.getId() == JOB_ID && pending.getIntervalMillis() == INTERVAL_MS) return;
         }
         JobInfo job = new JobInfo.Builder(JOB_ID, new ComponentName(context, UpdateCheckJobService.class))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
@@ -56,6 +57,12 @@ public class UpdateCheckJobService extends JobService {
         new Thread(() -> {
             try {
                 WebUpdater updater = WebUpdater.get(app);
+                AppUpdater whole = AppUpdater.get(app);
+                whole.checkBlocking();
+                if (!stopped && updater.notificationsEnabled() && whole.shouldNotify()) {
+                    if (notifyReady(app)) whole.markNotified();
+                    return;
+                }
                 if (stopped || updater.isAutoCheckPaused()) return;
                 updater.checkBlocking();
                 long ready = updater.readyVersion();
@@ -96,9 +103,9 @@ public class UpdateCheckJobService extends JobService {
                 | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
         PendingIntent tap = PendingIntent.getActivity(app, 0, open, flags);
         Notification n = new NotificationCompat.Builder(app, CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_stat_lyrics)
                 .setContentTitle("LyricWave update ready")
-                .setContentText("Tap to update. It only takes a moment.")
+                .setContentText("Tap to open LyricWave and update.")
                 .setContentIntent(tap)
                 .setAutoCancel(true)
                 .build();

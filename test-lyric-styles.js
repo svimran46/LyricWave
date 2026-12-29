@@ -21,7 +21,7 @@ const css = readFileSync('styles.css', 'utf8');
 const sw = readFileSync('sw.js', 'utf8');
 
 const declLine = (src, prefix) => src.split(String.fromCharCode(10)).find((x) => x.startsWith(prefix)) || '';
-const NEW = ['typewriter', 'blur', 'wave', 'neon', 'flip'];
+const NEW = ['typewriter', 'blur', 'wave', 'neon', 'gold', 'flip'];
 for (const s of NEW) {
   assert(WORD_STYLES.has(s), `${s} plays word by word`);
   assert(declLine(app, 'const ANIM_STYLES = ').includes(`'${s}'`), `${s} is selectable in app.js`);

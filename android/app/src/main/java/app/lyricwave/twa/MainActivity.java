@@ -8,8 +8,9 @@ import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
@@ -71,6 +72,15 @@ public class MainActivity extends AppCompatActivity {
     private static final int PERMISSION_REQUEST_NOTIFICATIONS = 103;
     private static final String APP_HOST = "appassets.androidplatform.net";
     private static final String APP_START_URL = "https://" + APP_HOST + "/assets/index.html";
+
+    /** What a tile, shortcut or share asked for; the page collects it with takeLaunchAction(). */
+    static final String EXTRA_LAUNCH = "launch";
+    static final String LAUNCH_IDENTIFY = "identify";
+    static final String LAUNCH_SEARCH = "search";
+    static final String LAUNCH_FLOATING_SETUP = "floating-setup";
+    private volatile String launchJson = "";
+    private OnBackPressedCallback backCallback;
+    private final java.util.concurrent.ExecutorService background = java.util.concurrent.Executors.newSingleThreadExecutor();
 
     private WebView webView;
     private NowPlayingMonitor nowPlayingMonitor;
@@ -170,7 +180,6 @@ public class MainActivity extends AppCompatActivity {
         webUpdater = WebUpdater.get(this);
         try {
             UpdateCheckJobService.schedule(this);
-            askNotificationPermissionOnce();
         } catch (RuntimeException ignored) {
             // Update notifications are optional; never block the app from opening.
         }
@@ -194,8 +203,6 @@ public class MainActivity extends AppCompatActivity {
         webView.setVerticalScrollBarEnabled(false);
         webView.setHorizontalScrollBarEnabled(false);
 
-        // Minimal native bridge: the only capability exposed is toggling keep-screen-on,
-        // because the Screen Wake Lock API is not available inside Android WebView.
         webView.addJavascriptInterface(new NativeBridge(), "LyricWaveNative");
 
         // Follows the phone's music apps via media sessions (needs notification access).
@@ -204,11 +211,23 @@ public class MainActivity extends AppCompatActivity {
         // Beat / vocal analysis of the phone's audio output. Idle (no Visualizer) until JS starts it.
         audioMonitor = new AudioReactiveMonitor(this::pushAudioFrame);
 
+        applyFontScale(getResources().getConfiguration());
+        final FontCache fonts = new FontCache(this, settings.getUserAgentString());
+        if (savedInstanceState == null) takeLaunchIntent(getIntent());
+        AppUpdater.get(this).setListener(this::pushAppUpdate);
+
         // Configure WebViewClient for local asset interception and external URL routing
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (FontCache.isFont(request.getUrl())) return fonts.get(request.getUrl());
                 return assetLoader.shouldInterceptRequest(request.getUrl());
+            }
+
+            /** Back is only ours while the page has something to close; otherwise Android shows its go-home preview. */
+            @Override
+            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                if (backCallback != null) backCallback.setEnabled(view.canGoBack());
             }
 
             @Override
@@ -325,7 +344,7 @@ public class MainActivity extends AppCompatActivity {
         });
 
         // Register modern OnBackPressedCallback
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+        backCallback = new OnBackPressedCallback(false) {
             @Override
             public void handleOnBackPressed() {
                 if (webView != null && webView.canGoBack()) {
@@ -335,7 +354,8 @@ public class MainActivity extends AppCompatActivity {
                     getOnBackPressedDispatcher().onBackPressed();
                 }
             }
-        });
+        };
+        getOnBackPressedDispatcher().addCallback(this, backCallback);
 
         // Load the self-contained local web app bundle (with OAuth params on a cold-start callback)
         webView.loadUrl(startUrlFor(getIntent()));
@@ -346,6 +366,7 @@ public class MainActivity extends AppCompatActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         boolean authCallback = isAuthCallback(intent.getData());
+        if (!authCallback) takeLaunchIntent(intent);
         if (intent.getBooleanExtra(EXTRA_APPLY_WEB_UPDATE, false) && webUpdater != null && !destroyed && webView != null) {
             if (webUpdater.applyReadyUpdate()) {
                 webView.clearCache(false);
@@ -368,12 +389,97 @@ public class MainActivity extends AppCompatActivity {
                 PERMISSION_REQUEST_NOTIFICATIONS);
     }
 
-    /** Asked once on first launch; the update panel can ask again if it was declined. */
-    private void askNotificationPermissionOnce() {
-        SharedPreferences prefs = getSharedPreferences("web_update_ui", MODE_PRIVATE);
-        if (prefs.getBoolean("asked_notifications", false)) return;
-        prefs.edit().putBoolean("asked_notifications", true).apply();
-        askNotificationPermission();
+    /** Opens the app from a tile, widget, notification or the floating window. */
+    static Intent launchIntent(android.content.Context c, String action) {
+        Intent i = new Intent(c, MainActivity.class).setAction(Intent.ACTION_MAIN)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        if (action != null) i.putExtra(EXTRA_LAUNCH, action);
+        return i;
+    }
+
+    /** Remembers what the intent asks for and tells the page if it is already running. */
+    private void takeLaunchIntent(Intent intent) {
+        if (intent == null) return;
+        if (Intent.ACTION_SEND.equals(intent.getAction())) {
+            final String text = intent.getStringExtra(Intent.EXTRA_TEXT), subject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+            background.execute(() -> setLaunch("share", sharedSong(text, subject)));
+            return;
+        }
+        String action = intent.getStringExtra(EXTRA_LAUNCH);
+        if (LAUNCH_IDENTIFY.equals(action) || LAUNCH_SEARCH.equals(action) || LAUNCH_FLOATING_SETUP.equals(action)) setLaunch(action, "");
+    }
+
+    private void setLaunch(String action, String query) {
+        try {
+            launchJson = new org.json.JSONObject().put("action", action).put("query", query).toString();
+        } catch (org.json.JSONException e) {
+            return;
+        }
+        runScript("window.__lyricwaveLaunch && window.__lyricwaveLaunch()");
+    }
+
+    /** A Spotify or YouTube link becomes the song's name; other shared text is searched as it is. */
+    private static String sharedSong(String text, String subject) {
+        String oembed = LyricsCore.oembedFor(LyricsCore.sharedUrl(text));
+        if (!oembed.isEmpty()) {
+            try {
+                String body = LyricsRepository.get(oembed);
+                if (body != null) {
+                    org.json.JSONObject o = new org.json.JSONObject(body);
+                    String author = o.optString("author_name").replaceAll("(?i)\\s*-\\s*Topic$|VEVO$", "");
+                    String[] names = LyricsCore.cleanNames(o.optString("title"), "", "");
+                    String artist = names[1].isEmpty() ? author : names[1];
+                    if (!names[0].isEmpty()) return (names[0] + " " + artist).trim();
+                }
+            } catch (IOException | org.json.JSONException ignored) {
+                // Offline or an unknown link: fall back to the text itself
+            }
+        }
+        String query = LyricsCore.sharedQuery(text);
+        return query.isEmpty() ? LyricsCore.sharedQuery(subject) : query;
+    }
+
+    private void runScript(final String js) {
+        runOnUiThread(() -> {
+            if (!destroyed && webView != null) webView.evaluateJavascript(js, null);
+        });
+    }
+
+    private void pushAppUpdate(String json) {
+        runScript("window.__lyricwaveAppUpdate && window.__lyricwaveAppUpdate(" + json + ")");
+    }
+
+    /** The app's own text size (Settings > Text size), in percent. */
+    private int textSize() {
+        return getSharedPreferences("look", MODE_PRIVATE).getInt("text_size", 92);
+    }
+
+    /** Text follows the phone's font size setting times the app's own size, without restarting the page. */
+    private void applyFontScale(Configuration c) {
+        if (webView != null) webView.getSettings().setTextZoom(Math.round(Math.max(0.8f, Math.min(2f, c.fontScale)) * textSize()));
+    }
+
+    private static boolean isNight(Configuration c) {
+        return (c.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    @Override
+    public void onConfigurationChanged(@NonNull Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        applyFontScale(newConfig);
+        runScript("window.__lyricwaveSystemTheme && window.__lyricwaveSystemTheme()");
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        LiveLyrics.get(this).setAppVisible(true);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        LiveLyrics.get(this).setAppVisible(false);
     }
 
     /** Set by the "update ready" notification: switch to the downloaded bundle and reload. */
@@ -387,7 +493,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    /** Exposed to page JS as window.LyricWaveNative. Keep this surface tiny. */
     /** Push the current track to the page (coalesced to at most one pending push). */
     private void queueNowPlayingPush() {
         if (destroyed || !resumed || nowPlayingPushQueued || webView == null) return;
@@ -694,6 +799,56 @@ public class MainActivity extends AppCompatActivity {
         return true;
     }
 
+    /** Music apps the idle screen offers to open; also listed under <queries> in the manifest. */
+    static final String[] MUSIC_APPS = {"com.spotify.music", "com.google.android.apps.youtube.music", "com.google.android.youtube",
+            "com.apple.android.music", "com.jio.media.jiobeats", "com.gaana", "com.amazon.mp3", "com.soundcloud.android",
+            "deezer.android.app", "com.aspiro.tidal", "com.sec.android.app.music", "com.miui.player"};
+
+    static final int MAX_VIDEO_BYTES = 48 * 1024 * 1024;
+
+    /** Decodes a base64 MP4; null unless it is a sane size and has the MP4 file mark. */
+    static byte[] decodeMp4(String base64) {
+        if (base64 == null || base64.length() > MAX_VIDEO_BYTES / 3 * 4 + 4) return null;
+        try {
+            byte[] b = Base64.decode(base64, Base64.DEFAULT);
+            return b.length > 12 && b[4] == 'f' && b[5] == 't' && b[6] == 'y' && b[7] == 'p' ? b : null;
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private static String videoName(String name) {
+        String base = safeCardFileName(name == null ? "lyricwave-video" : name.replaceAll("(?i)\\.mp4$", ""));
+        return base.substring(0, base.length() - 4) + ".mp4";
+    }
+
+    /** Android 10+: saves through MediaStore, no storage permission needed. */
+    @RequiresApi(api = Build.VERSION_CODES.Q)
+    private boolean saveMedia(Uri collection, String folder, String mime, byte[] data, String name) {
+        ContentResolver resolver = getContentResolver();
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+        values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH, folder);
+        values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        Uri item = null;
+        try {
+            item = resolver.insert(collection, values);
+            if (item == null) return false;
+            try (OutputStream os = resolver.openOutputStream(item)) {
+                if (os == null) throw new IOException("No output stream");
+                os.write(data);
+            }
+            values.clear();
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            resolver.update(item, values, null, null);
+            return true;
+        } catch (IOException | RuntimeException e) {
+            if (item != null) resolver.delete(item, null, null);
+            return false;
+        }
+    }
+
     /** Tells the page about an update check; status is one of the WebUpdater.STATUS_* values. */
     private void pushWebUpdateStatus(String status, boolean manual) {
         runOnUiThread(() -> {
@@ -703,7 +858,253 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    /** Exposed to the bundled page as window.LyricWaveNative; other origins never load in this WebView. */
     private class NativeBridge {
+
+        // ---- Lyrics outside the app: floating window, notification, widget ----
+
+        /** {access, overlay, notificationsAllowed, floating, notification}. */
+        @JavascriptInterface
+        public String getLiveLyrics() {
+            LiveLyrics live = LiveLyrics.get(MainActivity.this);
+            return "{\"access\":" + live.hasAccess()
+                    + ",\"overlay\":" + Settings.canDrawOverlays(MainActivity.this)
+                    + ",\"notificationsAllowed\":" + androidx.core.app.NotificationManagerCompat.from(MainActivity.this).areNotificationsEnabled()
+                    + ",\"floating\":" + live.isFloating()
+                    + ",\"notification\":" + live.isNotification() + "}";
+        }
+
+        /** Turning it on without the permission opens Android's screen for it; the page then asks again. */
+        @JavascriptInterface
+        public void setFloatingLyrics(final boolean on) {
+            runOnUiThread(() -> {
+                if (destroyed) return;
+                if (on && !Settings.canDrawOverlays(MainActivity.this)) {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+                    } catch (ActivityNotFoundException ignored) {
+                        // This Android version has no such screen (Android Go).
+                    }
+                    return;
+                }
+                LiveLyrics.get(MainActivity.this).setFloating(on);
+            });
+        }
+
+        @JavascriptInterface
+        public void setNotificationLyrics(final boolean on) {
+            runOnUiThread(() -> {
+                if (destroyed) return;
+                LiveLyrics.get(MainActivity.this).setNotification(on);
+                if (on) askNotificationPermission();
+            });
+        }
+
+        /** Opens Android's notification settings for LyricWave (after the user has said no twice). */
+        @JavascriptInterface
+        public void openNotificationSettings() {
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+                } catch (ActivityNotFoundException ignored) {
+                    // No such screen.
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setLyricOffset(final double ms) {
+            runOnUiThread(() -> LiveLyrics.get(MainActivity.this).setOffsetMs((long) ms));
+        }
+
+        /** LRC text of the song on screen, so the floating window shows exactly the same lyrics. */
+        @JavascriptInterface
+        public void putLyrics(final String title, final String artist, final String lrc) {
+            if (title == null || lrc == null || lrc.length() > 200_000) return;
+            runOnUiThread(() -> LiveLyrics.get(MainActivity.this).onPageLyrics(title, artist == null ? "" : artist, lrc));
+        }
+
+        /** Cover of the song playing as a data: address, for players that only send a picture. "" if none. */
+        @JavascriptInterface
+        public String getNowPlayingArt() {
+            Bitmap art = nowPlayingMonitor == null ? null : nowPlayingMonitor.snapshot().art;
+            Bitmap small = art == null ? null : LyricsNotifier.scaled(art, 512);
+            if (small == null) return "";
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            try {
+                if (!small.compress(Bitmap.CompressFormat.JPEG, 88, out)) return "";
+            } catch (RuntimeException e) {
+                return "";
+            }
+            return "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+        }
+
+        /** {action, query} from a tile, shortcut or share, once; "" when there is nothing. */
+        @JavascriptInterface
+        public String takeLaunchAction() {
+            String json = launchJson;
+            launchJson = "";
+            return json;
+        }
+
+        // ---- The phone's own look ----
+
+        /** App text size in percent: 85 small, 92 normal, 100 large. */
+        @JavascriptInterface
+        public void setTextSize(int percent) {
+            getSharedPreferences("look", MODE_PRIVATE).edit().putInt("text_size", Math.max(80, Math.min(120, percent))).apply();
+            runOnUiThread(() -> applyFontScale(getResources().getConfiguration()));
+        }
+
+        /** {dark, fontScale, textSize, colors}: colors are the wallpaper colours of Android 12+, or null. */
+        @JavascriptInterface
+        public String getSystemTheme() {
+            StringBuilder colors = new StringBuilder("null");
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                int[] ids = {android.R.color.system_accent1_200, android.R.color.system_accent1_600, android.R.color.system_accent2_200,
+                        android.R.color.system_accent2_700, android.R.color.system_accent3_200, android.R.color.system_accent3_600,
+                        android.R.color.system_neutral1_10, android.R.color.system_neutral1_50, android.R.color.system_neutral1_800,
+                        android.R.color.system_neutral1_900, android.R.color.system_neutral2_300, android.R.color.system_neutral2_700};
+                String[] names = {"accent200", "accent600", "second200", "second700", "third200", "third600",
+                        "neutral10", "neutral50", "neutral800", "neutral900", "muted300", "muted700"};
+                colors = new StringBuilder("{");
+                for (int i = 0; i < ids.length; i++) {
+                    colors.append(i == 0 ? "" : ",").append('"').append(names[i]).append("\":\"")
+                            .append(String.format(Locale.ROOT, "#%06x", 0xFFFFFF & getColor(ids[i]))).append('"');
+                }
+                colors.append('}');
+            }
+            return "{\"dark\":" + isNight(getResources().getConfiguration())
+                    + ",\"fontScale\":" + getResources().getConfiguration().fontScale + ",\"textSize\":" + textSize() + ",\"colors\":" + colors + "}";
+        }
+
+        // ---- Music apps ----
+
+        /** JSON list of the installed music apps LyricWave can open: [{package, name}]. */
+        @JavascriptInterface
+        public String getMusicApps() {
+            org.json.JSONArray out = new org.json.JSONArray();
+            PackageManager pm = getPackageManager();
+            for (String pkg : MUSIC_APPS) {
+                try {
+                    if (pm.getLaunchIntentForPackage(pkg) == null) continue;
+                    out.put(new org.json.JSONObject().put("package", pkg).put("name", pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()));
+                } catch (PackageManager.NameNotFoundException | org.json.JSONException ignored) {
+                    // Not installed.
+                }
+            }
+            return out.toString();
+        }
+
+        @JavascriptInterface
+        public void openMusicApp(final String pkg) {
+            if (!java.util.Arrays.asList(MUSIC_APPS).contains(pkg)) return;
+            final Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (i != null) runOnUiThread(() -> startActivity(i));
+        }
+
+        // ---- App updates from GitHub (see AppUpdater) ----
+
+        @JavascriptInterface
+        public String getAppUpdate() {
+            return AppUpdater.get(MainActivity.this).json();
+        }
+
+        @JavascriptInterface
+        public void checkAppUpdate() {
+            AppUpdater.get(MainActivity.this).check(true);
+        }
+
+        @JavascriptInterface
+        public void downloadAppUpdate() {
+            AppUpdater.get(MainActivity.this).download();
+        }
+
+        /** False when Android first needs the user to allow installs from LyricWave (that screen opens). */
+        @JavascriptInterface
+        public boolean installAppUpdate() {
+            final AppUpdater u = AppUpdater.get(MainActivity.this);
+            boolean allowed = !u.needsInstallPermission();
+            runOnUiThread(() -> {
+                try {
+                    if (!destroyed) u.install(MainActivity.this);
+                } catch (ActivityNotFoundException ignored) {
+                    // No installer on this device.
+                }
+            });
+            return allowed;
+        }
+
+        // ---- Library copy that Android backs up and brings to a new phone (res/xml/backup_rules.xml) ----
+
+        @JavascriptInterface
+        public boolean saveAutoBackup(final String base64Json) {
+            byte[] json = decodeExportJson(base64Json);
+            if (json == null) return false;
+            File dir = new File(getFilesDir(), "backup");
+            File tmp = new File(dir, "library.tmp");
+            if (!dir.isDirectory() && !dir.mkdirs()) return false;
+            try (FileOutputStream fos = new FileOutputStream(tmp)) {
+                fos.write(json);
+            } catch (IOException e) {
+                return false;
+            }
+            return tmp.renameTo(new File(dir, "library.json"));
+        }
+
+        /** The backed-up library (base64 JSON), or "". */
+        @JavascriptInterface
+        public String readAutoBackup() {
+            File f = new File(new File(getFilesDir(), "backup"), "library.json");
+            if (!f.isFile() || f.length() > MAX_EXPORT_BYTES) return "";
+            try {
+                return Base64.encodeToString(java.nio.file.Files.readAllBytes(f.toPath()), Base64.NO_WRAP);
+            } catch (IOException e) {
+                return "";
+            }
+        }
+
+        /** "Clear all data": lyrics and the library copy kept outside the page. */
+        @JavascriptInterface
+        public void clearNativeData() {
+            LiveLyrics.get(MainActivity.this).repository().clear();
+            //noinspection ResultOfMethodCallIgnored
+            new File(new File(getFilesDir(), "backup"), "library.json").delete();
+        }
+
+        // ---- Lyric videos ----
+
+        @JavascriptInterface
+        public boolean saveVideo(final String base64Mp4, final String fileName) {
+            if (destroyed || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false;
+            byte[] mp4 = decodeMp4(base64Mp4);
+            return mp4 != null && saveMedia(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "Movies/LyricWave", "video/mp4", mp4, videoName(fileName));
+        }
+
+        @JavascriptInterface
+        public boolean shareVideo(final String base64Mp4, final String fileName, final String title) {
+            byte[] mp4 = decodeMp4(base64Mp4);
+            if (destroyed || mp4 == null) return false;
+            final Uri uri;
+            try {
+                uri = writeCardToCache(mp4, videoName(fileName));
+            } catch (IOException | RuntimeException e) {
+                return false;
+            }
+            runOnUiThread(() -> {
+                if (destroyed) return;
+                Intent send = new Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                send.setClipData(ClipData.newRawUri(title == null ? "" : title, uri));
+                try {
+                    startActivity(Intent.createChooser(send, null));
+                } catch (ActivityNotFoundException ignored) {
+                    // No app can receive videos.
+                }
+            });
+            return true;
+        }
+
         /** True once "Notification access" is enabled for LyricWave. */
         @JavascriptInterface
         public boolean hasMediaAccess() {
@@ -735,7 +1136,7 @@ public class MainActivity extends AppCompatActivity {
             });
         }
 
-        /** Play / pause / seek the followed music app (only "play", "pause", "seek" are accepted). */
+        /** Play / pause / seek the followed music app ("play", "pause", "seek", "next", "previous"). */
         @JavascriptInterface
         public void mediaControl(final String action, final double positionMs) {
             if (nowPlayingMonitor == null || action == null) return;
@@ -1103,6 +1504,10 @@ public class MainActivity extends AppCompatActivity {
         }
         // Background check for a newer web bundle (throttled inside WebUpdater).
         if (webUpdater != null) webUpdater.check(false, this::pushWebUpdateStatus);
+        AppUpdater.get(this).check(false);
+        // A permission screen may have just been closed
+        LiveLyrics.get(this).refresh();
+        runScript("window.__lyricwaveResumed && window.__lyricwaveResumed()");
     }
 
     @Override
@@ -1136,6 +1541,8 @@ public class MainActivity extends AppCompatActivity {
         if (audioMonitor != null) audioMonitor.stop();
         if (nowPlayingMonitor != null) nowPlayingMonitor.stop();
         if (webUpdater != null) webUpdater.shutdown();
+        AppUpdater.get(this).setListener(null);
+        background.shutdown();
         if (webView != null) {
             webView.removeCallbacks(nowPlayingPushRunnable);
             nowPlayingPushQueued = false;

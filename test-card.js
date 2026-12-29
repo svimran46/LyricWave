@@ -156,7 +156,7 @@ for (const style of Object.keys(CARD_STYLES)) {
     const ctx = mockCtx();
     const layout = renderLyricCard(ctx, { lines: quote, title: 'Twinkle Twinkle', artist: 'Traditional', style, format });
     const drawn = ctx.calls.fillText.join(' ');
-    assert(quote.every((l) => l.split(' ').every((w) => drawn.includes(w))) && drawn.includes('Twinkle Twinkle') && drawn.includes('Traditional'),
+    assert(quote.every((l) => l.split(' ').every((w) => drawn.includes(CARD_STYLES[style].lower ? w.toLowerCase() : w))) && drawn.includes('Twinkle Twinkle') && drawn.includes('Traditional'),
       `${style}/${format}: draws the quote, title and artist`);
     assert(layout.fontSize >= 36, `${style}/${format}: quote font size is readable (${layout.fontSize}px)`);
   }

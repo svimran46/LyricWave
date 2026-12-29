@@ -737,6 +737,8 @@ export function normalizeShazamResponse(rawData) {
     lookupCandidates,
     raw: {
       shazamKey: track.key || null,
+      timeskew: typeof match.timeskew === 'number' ? match.timeskew : null,
+      frequencyskew: typeof match.frequencyskew === 'number' ? match.frequencyskew : null,
       isrc: track.isrc || null,
       genres: track.genres?.primary ? [track.genres.primary] : [],
       releaseDate: meta('Released'),

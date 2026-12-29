@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older: the same two things. -->
+<full-backup-content>
+    <include domain="file" path="backup/" />
+    <include domain="sharedpref" path="live_lyrics.xml" />
+</full-backup-content>

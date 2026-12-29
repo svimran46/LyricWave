@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="identify"
+        android:icon="@drawable/shortcut_identify"
+        android:shortcutShortLabel="@string/tile_identify">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="app.lyricwave.twa.MainActivity"
+            android:targetPackage="@string/package_name">
+            <extra android:name="launch" android:value="identify" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="search"
+        android:icon="@drawable/shortcut_search"
+        android:shortcutShortLabel="@string/shortcut_search">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="app.lyricwave.twa.MainActivity"
+            android:targetPackage="@string/package_name">
+            <extra android:name="launch" android:value="search" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="floating"
+        android:icon="@drawable/shortcut_floating"
+        android:shortcutShortLabel="@string/tile_floating">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:targetClass="app.lyricwave.twa.MainActivity"
+            android:targetPackage="@string/package_name">
+            <extra android:name="launch" android:value="floating-setup" />
+        </intent>
+    </shortcut>
+</shortcuts>

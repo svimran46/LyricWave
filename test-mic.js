@@ -122,8 +122,8 @@ async function runTests() {
   assert(localStorage.getItem('lyricwave_recognition_provider') === 'audd', 'Switched back to audd in localStorage');
 
   // 10. Progressive attempts (4s, 8s, 12s by default; the longest is the capture limit)
-  assert(JSON.stringify(mic.attemptSeconds) === JSON.stringify(DEFAULT_ATTEMPT_SECONDS), 'Default attempts are 4s, 8s, 12s');
-  assert(mic.sampleDurationSec === 12, 'Capture stops after the last attempt (12s)');
+  assert(JSON.stringify(mic.attemptSeconds) === JSON.stringify(DEFAULT_ATTEMPT_SECONDS), 'Default attempts are 4s, 8s, 12s, 18s');
+  assert(mic.sampleDurationSec === 18, 'Capture stops after the last attempt (18s)');
   const customDurationMic = new MicSource({ sampleDurationSec: 6 });
   assert(customDurationMic.sampleDurationSec === 6 && customDurationMic.attemptSeconds.length === 1, 'Legacy sampleDurationSec gives one 6s attempt');
   const customAttempts = new MicSource({ attemptSeconds: [9, 3] });

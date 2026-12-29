@@ -21,6 +21,8 @@ function currentNowPlaying() {
   return snap;
 }
 
+const appVersion = (process.argv.find((a) => a.startsWith('--lyricwave-version=')) || '').split('=')[1] || '';
+
 // Expose Desktop API
 const desktopAPI = {
   isDesktop: true,
@@ -45,7 +47,7 @@ const desktopAPI = {
   }),
   getAppVersionInfo: () => ({
     name: 'LyricWave Desktop',
-    version: '1.1.0',
+    version: appVersion,
     platform: process.platform
   })
 };
@@ -58,7 +60,11 @@ contextBridge.exposeInMainWorld('LyricWaveNative', {
   platform: 'desktop',
   setKeepScreenOn: (on) => desktopAPI.setKeepScreenOn(on),
   haptic: () => {}, // Desktop doesn't have haptic motors
-  setChromeColor: () => {},
+  setChromeColor: (color, light) => {
+    document.documentElement.style.setProperty('--titlebar-bg', String(color));
+    document.documentElement.style.setProperty('--titlebar-fg', light ? '#000000' : '#ffffff');
+    ipcRenderer.send('desktop:title-bar-color', String(color), Boolean(light));
+  },
   getAppVersionInfo: () => JSON.stringify(desktopAPI.getAppVersionInfo()),
   // Media sessions ("Now Playing" source): same contract as the Android shell.
   hasMediaAccess: () => {
@@ -71,211 +77,74 @@ contextBridge.exposeInMainWorld('LyricWaveNative', {
   stopNowPlaying: () => ipcRenderer.send('desktop:now-playing-stop')
 });
 
-// Inject Desktop Enhancements on DOMContentLoaded
+// Title bar: app name, pin and mini window. The system draws minimize / maximize / close beside them.
+const svg = (paths) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const ICON_PIN = svg('<path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 15v5"/>');
+const ICON_MINI = svg('<rect x="3" y="4.5" width="18" height="15" rx="2"/><rect x="12" y="12" width="6.5" height="5" rx="1"/>');
+const ICON_RESTORE = svg('<path d="M14 4h6v6"/><path d="M20 4l-7 7"/><path d="M10 20H4v-6"/><path d="M4 20l7-7"/>');
+
+const TITLEBAR_CSS = `
+  .lw-titlebar {
+    position: fixed; top: 0; left: 0; right: 0; height: var(--titlebar-h, 38px); z-index: 99999;
+    display: flex; align-items: center; gap: 2px; box-sizing: border-box;
+    padding-left: ${process.platform === 'darwin' ? '80px' : '14px'};
+    /* leave room for the system's own window buttons */
+    padding-right: ${process.platform === 'darwin' ? '10px' : 'calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 140px)) + 4px)'};
+    background: var(--titlebar-bg, #252526); color: var(--titlebar-fg, #fff);
+    font: 600 12px/1 var(--font-ui, system-ui, sans-serif);
+    -webkit-app-region: drag; user-select: none;
+  }
+  .lw-titlebar-name { flex: 1; min-width: 0; opacity: .75; }
+  .lw-titlebar button {
+    -webkit-app-region: no-drag; display: grid; place-items: center; width: 34px; height: 28px; padding: 0;
+    border: 0; border-radius: 6px; background: transparent; color: inherit; opacity: .75; cursor: pointer;
+  }
+  .lw-titlebar button:hover, .lw-titlebar button:focus-visible { opacity: 1; background: rgba(128, 128, 128, .28); }
+  .lw-titlebar button[aria-pressed="true"] { opacity: 1; background: rgba(128, 128, 128, .38); }
+  body.is-mini-player { overflow: hidden !important; }
+  body.is-mini-player .lw-pin { display: none; }
+`;
+
 window.addEventListener('DOMContentLoaded', () => {
   document.documentElement.classList.add('is-desktop');
   document.documentElement.setAttribute('data-desktop-platform', process.platform);
 
-  // Inject desktop styles
   const style = document.createElement('style');
-  style.id = 'desktop-custom-styles';
-  style.textContent = `
-    /* Draggable window header */
-    .brand-header-row {
-      -webkit-app-region: drag;
-      padding-top: ${process.platform === 'darwin' ? '28px' : '6px'};
-      user-select: none;
-    }
-
-    /* Interactive header elements must be no-drag */
-    .brand-left, .brand-actions, .brand-actions button, .source-nav, .source-tab {
-      -webkit-app-region: no-drag;
-    }
-
-    /* Desktop Window Control Buttons */
-    .desktop-window-controls {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      margin-left: 8px;
-      -webkit-app-region: no-drag;
-    }
-
-    .btn-win-ctrl {
-      width: 32px;
-      height: 32px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 8px;
-      color: #ffffff;
-      cursor: pointer;
-      font-size: 13px;
-      transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
-    }
-
-    .btn-win-ctrl:hover {
-      background: rgba(172, 88, 233, 0.25);
-      border-color: rgba(172, 88, 233, 0.5);
-      color: #ffffff;
-    }
-
-    .btn-win-ctrl.active {
-      background: #ac58e9;
-      color: #ffffff;
-      border-color: #ac58e9;
-    }
-
-    .btn-win-close:hover {
-      background: #ef4444 !important;
-      border-color: #ef4444 !important;
-      color: #ffffff !important;
-    }
-
-    /* Mini-Player Mode Styling */
-    body.is-mini-player {
-      background: #000000 !important;
-      overflow: hidden !important;
-    }
-
-    body.is-mini-player .container {
-      padding: 6px 12px !important;
-      max-width: 100% !important;
-    }
-
-    body.is-mini-player .brand-subtitle,
-    body.is-mini-player .source-nav,
-    body.is-mini-player .stats-cards,
-    body.is-mini-player .genius-charts-section,
-    body.is-mini-player .genius-news-section,
-    body.is-mini-player .lyrics-viewport,
-    body.is-mini-player .site-footer,
-    body.is-mini-player #offlineBanner,
-    body.is-mini-player #tapLineBanner,
-    body.is-mini-player .btn-header-tool {
-      display: none !important;
-    }
-
-    body.is-mini-player .brand-header-row {
-      margin-bottom: 2px !important;
-      padding-top: 0 !important;
-    }
-
-    body.is-mini-player .brand-title {
-      font-size: 1rem !important;
-    }
-
-    body.is-mini-player .brand-icon {
-      width: 24px !important;
-      height: 24px !important;
-    }
-
-    body.is-mini-player .reel-box {
-      min-height: 80px !important;
-      padding: 6px 12px !important;
-      margin: 4px 0 !important;
-      -webkit-app-region: drag;
-    }
-
-    body.is-mini-player .reel-line-text {
-      font-size: 1.1rem !important;
-      line-height: 1.25 !important;
-    }
-
-    body.is-mini-player .reel-prev-line,
-    body.is-mini-player .reel-next-line {
-      display: none !important;
-    }
-
-    body.is-mini-player .reel-stage {
-      height: 90px !important;
-      min-height: 90px !important;
-    }
-  `;
+  style.textContent = TITLEBAR_CSS;
   document.head.appendChild(style);
 
-  // Append window controls into brand actions
-  const brandActions = document.querySelector('.brand-actions');
-  if (brandActions) {
-    const controlsContainer = document.createElement('div');
-    controlsContainer.className = 'desktop-window-controls';
+  const bar = document.createElement('div');
+  bar.className = 'lw-titlebar';
+  const name = document.createElement('span');
+  name.className = 'lw-titlebar-name';
+  name.textContent = 'LyricWave';
+  const makeButton = (cls, icon, label, onClick) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = cls;
+    btn.innerHTML = icon;
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+    btn.addEventListener('click', onClick);
+    return btn;
+  };
+  const pin = makeButton('lw-pin', ICON_PIN, 'Keep on top (Ctrl+Shift+T)', async () => {
+    desktopAPI.setAlwaysOnTop(!(await desktopAPI.isAlwaysOnTop()));
+  });
+  const mini = makeButton('lw-mini', ICON_MINI, 'Mini window (Ctrl+Shift+M)', () => desktopAPI.toggleMiniPlayer());
+  pin.setAttribute('aria-pressed', 'false');
+  bar.append(name, pin, mini);
+  document.body.prepend(bar);
 
-    // 1. Always on Top / Pin button
-    const btnPin = document.createElement('button');
-    btnPin.type = 'button';
-    btnPin.className = 'btn-win-ctrl';
-    btnPin.title = 'Always on Top (Ctrl+Shift+T)';
-    btnPin.setAttribute('aria-label', 'Toggle Always on Top');
-    btnPin.innerHTML = '📌';
-    btnPin.addEventListener('click', async () => {
-      const isTop = await desktopAPI.isAlwaysOnTop();
-      await desktopAPI.setAlwaysOnTop(!isTop);
-    });
-
-    // 2. Mini-Player button
-    const btnMini = document.createElement('button');
-    btnMini.type = 'button';
-    btnMini.className = 'btn-win-ctrl';
-    btnMini.title = 'Mini-Player Mode (Ctrl+Shift+M)';
-    btnMini.setAttribute('aria-label', 'Toggle Mini-Player Mode');
-    btnMini.innerHTML = '🗗';
-    btnMini.addEventListener('click', async () => {
-      await desktopAPI.toggleMiniPlayer();
-    });
-
-    controlsContainer.appendChild(btnPin);
-    controlsContainer.appendChild(btnMini);
-
-    // On Windows and Linux, add standard window frame controls (minimize, maximize, close)
-    if (process.platform !== 'darwin') {
-      const btnMin = document.createElement('button');
-      btnMin.type = 'button';
-      btnMin.className = 'btn-win-ctrl';
-      btnMin.title = 'Minimize';
-      btnMin.setAttribute('aria-label', 'Minimize Window');
-      btnMin.innerHTML = '─';
-      btnMin.addEventListener('click', () => desktopAPI.minimize());
-
-      const btnMax = document.createElement('button');
-      btnMax.type = 'button';
-      btnMax.className = 'btn-win-ctrl btn-win-max';
-      btnMax.title = 'Maximize';
-      btnMax.setAttribute('aria-label', 'Maximize or Restore Window');
-      btnMax.innerHTML = '□';
-      btnMax.addEventListener('click', () => desktopAPI.maximize());
-
-      const btnClose = document.createElement('button');
-      btnClose.type = 'button';
-      btnClose.className = 'btn-win-ctrl btn-win-close';
-      btnClose.title = 'Close';
-      btnClose.setAttribute('aria-label', 'Close Window');
-      btnClose.innerHTML = '✕';
-      btnClose.addEventListener('click', () => desktopAPI.close());
-
-      controlsContainer.appendChild(btnMin);
-      controlsContainer.appendChild(btnMax);
-      controlsContainer.appendChild(btnClose);
-    }
-
-    brandActions.appendChild(controlsContainer);
-
-    // Listen for state changes from main process
-    desktopAPI.onStateChange((state) => {
-      btnPin.classList.toggle('active', Boolean(state.isAlwaysOnTop));
-      btnMini.classList.toggle('active', Boolean(state.isMiniPlayer));
-
-      const btnMax = controlsContainer.querySelector('.btn-win-max');
-      if (btnMax) {
-        btnMax.innerHTML = state.isMaximized ? '❐' : '□';
-        btnMax.title = state.isMaximized ? 'Restore Down' : 'Maximize';
-      }
-
-      document.body.classList.toggle('is-mini-player', Boolean(state.isMiniPlayer));
-    });
-
-    // Check initial state
-    desktopAPI.isAlwaysOnTop().then((top) => btnPin.classList.toggle('active', Boolean(top)));
-  }
+  const apply = (state) => {
+    pin.setAttribute('aria-pressed', state.isAlwaysOnTop ? 'true' : 'false');
+    const isMini = Boolean(state.isMiniPlayer);
+    document.body.classList.toggle('is-mini-player', isMini);
+    mini.innerHTML = isMini ? ICON_RESTORE : ICON_MINI;
+    mini.title = isMini ? 'Back to full window (Ctrl+Shift+M)' : 'Mini window (Ctrl+Shift+M)';
+    mini.setAttribute('aria-label', mini.title);
+  };
+  desktopAPI.onStateChange(apply);
+  Promise.all([desktopAPI.isAlwaysOnTop(), desktopAPI.isMiniPlayer()])
+    .then(([isAlwaysOnTop, isMiniPlayer]) => apply({ isAlwaysOnTop, isMiniPlayer }));
 });

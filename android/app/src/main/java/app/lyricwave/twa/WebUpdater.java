@@ -68,7 +68,7 @@ final class WebUpdater {
     private static final String KEY_NOTIFICATIONS = "notifications_enabled";
     private static final String KEY_PAUSED = "auto_paused";
     private static WebUpdater instance;
-    private static final long AUTO_CHECK_INTERVAL_MS = 30L * 60 * 1000;
+    private static final long AUTO_CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000;
 
     private final File root;
     private final SharedPreferences prefs;
@@ -93,7 +93,7 @@ final class WebUpdater {
         root = new File(app.getFilesDir(), "web-updates");
         prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         builtInVersion = BuildConfig.BUILT_IN_WEB_VERSION;
-        nativeVersionCode = BuildConfig.VERSION_CODE;
+        nativeVersionCode = BuildConfig.NATIVE_API;
         publicKeyHex = BuildConfig.WEB_UPDATE_PUBLIC_KEY;
         pathHandler = new ServingPathHandler(new WebViewAssetLoader.AssetsPathHandler(app));
 
@@ -142,7 +142,7 @@ final class WebUpdater {
         return true;
     }
 
-    /** Auto checks run at most every 30 minutes; manual checks always run. */
+    /** Auto checks run at most once a day; manual checks always run. */
     void check(boolean manual, Listener listener) {
         if (!isEnabled()) {
             if (manual) listener.onStatus(STATUS_DISABLED, true);
@@ -239,7 +239,7 @@ final class WebUpdater {
         return prefs.getBoolean(KEY_PAUSED, false);
     }
 
-    /** Blocking check for the background job; ignores the 30 minute throttle. */
+    /** Blocking check for the background job; ignores the once-a-day limit. */
     String checkBlocking() {
         if (!isEnabled()) return STATUS_DISABLED;
         if (!checking.compareAndSet(false, true)) return STATUS_CHECKING;

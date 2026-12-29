@@ -44,9 +44,7 @@ for (const file of [...seen].sort()) {
 }
 assert(allowed.has('index.html') && allowed.has('styles.css'), 'index.html and styles.css are packed into the APK');
 
-// Pixel dancers module is bundled directly into the APK.
-assert(allowed.has('pixel-dancers.js'), 'pixel-dancers.js is packed into the APK');
-assert(existsSync('pixel-dancers.js'), 'pixel-dancers.js exists');
+assert(!allowed.has('pixel-dancers.js') && !existsSync('pixel-dancers.js'), 'the removed dancers are not packed');
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

@@ -7,7 +7,9 @@
  *   live level meter and countdown.
  * - Fingerprints the audio IN THE BROWSER (shazam-core.js) and sends only the few-KB Shazam
  *   signature. Raw audio is uploaded only if the user picked an audio-based provider
- *   (ACRCloud / AudD). Progressive attempts (4 s, 8 s, 12 s) answer most songs after 4 s.
+ *   (ACRCloud / AudD). Progressive attempts (4, 8, 12, 18 s) answer most songs after 4 s.
+ * - When every attempt misses: a retry if the service was busy, then the same audio at the speeds
+ *   of slowed / sped-up edits, then the server's audio backup if one is set up.
  * - The desktop app queries Shazam from its main process (no CORS, no server hop); everything else
  *   goes through /api/recognize.
  * - Tracks are closed as soon as capture ends so the OS mic indicator turns off.
@@ -26,7 +28,9 @@ import {
 } from './shazam-core.js';
 
 /** Seconds of audio at which a recognition attempt is made. */
-export const DEFAULT_ATTEMPT_SECONDS = [4, 8, 12];
+export const DEFAULT_ATTEMPT_SECONDS = [4, 8, 12, 18];
+/** Speeds of common edits (slowed, sped up, nightcore). Shazam itself tolerates about 5% either way. */
+export const EDIT_SPEEDS = [0.88, 0.8, 1.15, 1.25];
 const REQUEST_TIMEOUT_MS = 15000;
 const SILENCE_LEVEL = 0.005;
 const PROCESSOR_BUFFER = 4096;
@@ -44,12 +48,19 @@ const PROCESSOR_BUFFER = 4096;
  */
 export function computeTrackPosition(result, timing) {
   if (!result || typeof result.offsetMs !== 'number' || !Number.isFinite(result.offsetMs)) return null;
-  const sinceCaptureEnd = Math.max(0, timing.now - timing.captureEndAt);
+  const sinceCaptureEnd = Math.max(0, timing.now - timing.captureEndAt) * (timing.rate || 1);
   const sinceAnchor = result.offsetRef === 'start'
     ? sinceCaptureEnd + Math.max(0, timing.sampleMs)
     : sinceCaptureEnd;
   return Math.max(0, (result.offsetMs + sinceAnchor) / 1000);
 }
+
+/** The speed of a slowed / sped-up edit, corrected with how far Shazam says the sample was still off. */
+function exactRate(rate, result) {
+  return rate === 1 ? 1 : rate * (1 + (Number(result.raw?.timeskew) || 0));
+}
+
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function nowMs() {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -105,6 +116,7 @@ export class MicSource {
     this.onPlaybackUpdate = options.onPlaybackUpdate || (() => {});
 
     // State
+    this.matchedAudio = null; // sample of the last match, kept only until its lyrics are found
     this.isListening = false;
     this.isCancelled = false;
     this.currentTrack = null;
@@ -344,6 +356,7 @@ export class MicSource {
     this.recordStartTime = nowMs();
     let lastResult = null;
     let lastError = null;
+    let lastAudio = null; // newest sample, for the fallbacks after the last attempt
 
     const alive = () => session === this.session && !this.isCancelled;
     const elapsedSec = () => (nowMs() - this.recordStartTime) / 1000;
@@ -392,6 +405,7 @@ export class MicSource {
         const pcm = await toPcm16k(float, this.captureRate);
         if (!alive()) return;
         const signature = createSignatureFromPcm(pcm);
+        lastAudio = { float, pcm, signature, captureEndAt, rate: this.captureRate };
         // Shazam needs only the fingerprint. Raw audio leaves the device only when the user
         // picked an audio-based provider (ACRCloud / AudD), and only with the last attempt.
         const sendAudio = isLast && Boolean(this.provider) && this.provider !== 'shazam';
@@ -399,6 +413,7 @@ export class MicSource {
         if (!alive()) return;
         if (result && result.success && result.title) {
           this.finishCapture();
+          this.matchedAudio = lastAudio;
           this.handleMatch(result, { sampleMs: signature.samplems, captureEndAt, now: nowMs() });
           return;
         }
@@ -414,11 +429,94 @@ export class MicSource {
 
     if (!alive()) return;
     this.finishCapture();
+    if (lastAudio && (await this.tryFallbacks(lastAudio, lastResult, lastError, alive))) return;
+    if (!alive()) return;
     if (lastError && !lastResult) {
       this.failWith(lastError.message, lastError.type);
     } else {
       this.failWith('Couldn’t find that song. Try again when the singing is clear, or search for it by name.', 'no_match');
     }
+  }
+
+  /**
+   * Everything left to try once the normal attempts missed. Resolves true when the song was found.
+   */
+  async tryFallbacks(audio, lastResult, lastError, alive) {
+    const attempt = async (signature, pcm, rate = 1) => {
+      try {
+        const result = await (pcm ? this.dispatchToBackend(signature, pcm) : this.recognize(signature, null));
+        if (!alive() || !result || !result.success || !result.title) return result;
+        this.handleMatch(result, { sampleMs: signature.samplems, captureEndAt: audio.captureEndAt, now: nowMs(), rate: exactRate(rate, result) });
+        return true;
+      } catch {
+        return null;
+      }
+    };
+
+    let answer = lastResult;
+    if (lastError) { // the service was busy or unreachable: ask again before giving up
+      if (lastError.type === 'timeout') return false;
+      await pause(2500);
+      if (!alive()) return false;
+      const again = await attempt(audio.signature, null);
+      if (again === true || !alive()) return again === true;
+      if (!again) return false;
+      answer = again;
+    }
+
+    this.onStatusChange('Matching slowed and sped-up versions...', 'working');
+    for (const speed of EDIT_SPEEDS) {
+      const signature = await this.signatureAtSpeed(audio, speed);
+      if (!alive()) return false;
+      const got = await attempt(signature, null, speed);
+      if (got === true) return true;
+      if (!alive()) return false;
+      if (got) answer = got;
+      await pause(500);
+      if (!alive()) return false;
+    }
+
+    // The desktop app asked Shazam directly, so only the server knows whether a backup is set up
+    if (answer && answer.backupAvailable === undefined) answer = await this.dispatchToBackend(audio.signature).catch(() => null);
+    if (alive() && answer && answer.backupAvailable) {
+      this.onStatusChange('Matching with the backup service...', 'working');
+      return (await attempt(audio.signature, audio.pcm)) === true;
+    }
+    return false;
+  }
+
+  /** Fingerprint of the newest 10 seconds, played back at the normal speed of an edit. */
+  async signatureAtSpeed(audio, speed) {
+    const float = audio.float.subarray(Math.max(0, audio.float.length - Math.floor(10 * audio.rate)));
+    return createSignatureFromPcm(await toPcm16k(float, audio.rate / speed));
+  }
+
+  /**
+   * The match has no lyrics: it may be a re-upload ("remix", "slowed") of a known song. Look for the
+   * original at other speeds and switch to it when `hasLyrics(track)` says it has some.
+   */
+  async findOriginal(hasLyrics) {
+    const audio = this.matchedAudio;
+    this.matchedAudio = null;
+    const session = this.session;
+    const matched = this.currentTrack;
+    const alive = () => session === this.session && this.currentTrack === matched && !this.isListening;
+    if (!audio || !matched) return false;
+    for (const speed of EDIT_SPEEDS) {
+      try {
+        const signature = await this.signatureAtSpeed(audio, speed);
+        const result = alive() ? await this.recognize(signature, null) : null;
+        if (!alive()) return false;
+        if (result?.success && result.title && await hasLyrics({ title: result.title, artist: result.artist, artists: result.artist, lookupCandidates: result.lookupCandidates })) {
+          if (!alive()) return false;
+          this.handleMatch(result, { sampleMs: signature.samplems, captureEndAt: audio.captureEndAt, now: nowMs(), rate: exactRate(speed, result) });
+          return true;
+        }
+      } catch {}
+      await pause(500);
+      if (!alive()) return false;
+    }
+    return false;
   }
 
   /**
@@ -506,10 +604,12 @@ export class MicSource {
       artist: result.artist,
       album: result.album || '',
       albumArt: result.raw?.coverArt || null,
-      duration: result.duration || 180,
+      // Unknown length: never shorter than where the song already is
+      duration: result.duration || Math.max(180, Math.ceil(position || 0) + 60),
       durationEstimated: !result.duration,
       position: hasOffset ? position : 0,
       isPlaying: true,
+      playbackRate: timing.rate || 1,
       source: 'mic',
       confidence: result.confidence,
       hasOffset,

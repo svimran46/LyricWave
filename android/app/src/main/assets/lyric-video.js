@@ -47,6 +47,7 @@ export function planClip(lines, nextTimeMs = null) {
   return { items, durationMs: t + TAIL_MS };
 }
 
+const clamp01 = (p) => Math.max(0, Math.min(1, p));
 const ease = (p) => 1 - (1 - Math.max(0, Math.min(1, p))) ** 3;
 
 /** Draws the clip at time `ms`. `scene` comes from buildScene(). */
@@ -70,9 +71,15 @@ function drawFrame(ctx, scene, ms) {
   const words = item.text.split(/\s+/).filter(Boolean).length;
   const reveal = Math.min((item.endMs - item.startMs) * 0.7, words * 330) / words;
 
+  if (style.tint) { // the scene is only as bright as the words that are lit
+    const lit = clamp01(since / (words * reveal + 260)) * (1 - leaving);
+    ctx.fillStyle = `rgba(4,3,2,${(0.86 * (1 - lit)).toFixed(3)})`;
+    ctx.fillRect(0, 0, w, h);
+  }
+
   ctx.save();
   ctx.globalAlpha = 1 - leaving;
-  ctx.font = font(800, size);
+  ctx.font = font(800, size, style.family);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   let y = scene.top + (scene.boxH - layout.height) / 2 - leaving * 30;
@@ -93,7 +100,8 @@ function drawFrame(ctx, scene, ms) {
         ctx.globalAlpha *= p;
         ctx.fillStyle = style.text;
         if (style.glowText) { ctx.shadowColor = style.glowText; ctx.shadowBlur = size * 0.4; }
-        ctx.fillText(w2, x, mid + (1 - p) * 26);
+        ctx.fillText(w2, x, mid + (style.tint ? 0 : (1 - p) * 26));
+        if (style.tint) { ctx.shadowBlur = size * 0.12; ctx.fillText(w2, x, mid); }
         ctx.restore();
       }
       x += ctx.measureText(`${w2} `).width;
@@ -117,7 +125,7 @@ function buildScene(ctx, opts) {
   const style = CARD_STYLES[opts.style] || CARD_STYLES[DEFAULT_CARD_STYLE];
   const { width: w, height: h } = CARD_FORMATS[opts.format] || CARD_FORMATS[DEFAULT_CARD_FORMAT];
   const pad = 96;
-  const allowed = clampQuote(opts.lines.map((l) => l.text), opts.limits || DEFAULT_QUOTE_LIMITS);
+  const allowed = clampQuote(opts.lines.map((l) => l.text), opts.limits || DEFAULT_QUOTE_LIMITS).map((t) => (style.lower ? t.toLowerCase() : t));
   const plan = planClip(allowed.map((text, i) => ({ text, timeMs: opts.lines[i]?.timeMs ?? null })), opts.nextTimeMs);
 
   const background = canvasOf(w, h);
@@ -160,7 +168,7 @@ function buildScene(ctx, opts) {
   const boxH = footY - pad - top;
   const lineHeight = style.bar ? 1.38 : 1.2;
   const box = { maxWidth: w - pad * 2 - (style.bar ? 44 : 0), maxHeight: boxH, maxSize: h > w ? 128 : 112, minSize: 44, lineHeight, gap: 0 };
-  const layouts = plan.items.map((it) => fitLyricLayout([it.text], box, measurerFor(ctx, 800)));
+  const layouts = plan.items.map((it) => fitLyricLayout([it.text], box, measurerFor(ctx, 800, style.family)));
   return { w, h, pad, style, plan, background, footer, top, boxH, lineHeight, layouts };
 }
 
@@ -175,7 +183,7 @@ const pause = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 export async function recordLyricVideo(opts) {
   if (!videoSupport()) throw new Error('This browser cannot make videos.');
   if (document.fonts?.load) {
-    await Promise.all([800, 700, 500].map((weight) => document.fonts.load(font(weight, 64)))).catch(() => {});
+    await Promise.all([800, 700, 500].map((weight) => document.fonts.load(font(weight, 64))).concat(document.fonts.load(font(800, 64, CARD_STYLES[opts.style]?.family)))).catch(() => {});
   }
   const probe = canvasOf(1, 1).getContext('2d');
   const scene = buildScene(probe, opts);

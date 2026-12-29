@@ -2,6 +2,7 @@ package app.lyricwave.twa;
 
 import android.content.ComponentName;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
@@ -184,7 +185,7 @@ final class NowPlayingMonitor {
 
     /**
      * Control the followed music app from LyricWave's own play/pause/seek buttons.
-     * @param action "play", "pause" or "seek"
+     * @param action "play", "pause", "next", "previous" or "seek"
      */
     void control(String action, long positionMs) {
         MediaController c = current;
@@ -198,6 +199,12 @@ final class NowPlayingMonitor {
                 case "pause":
                     t.pause();
                     break;
+                case "next":
+                    t.skipToNext();
+                    break;
+                case "previous":
+                    t.skipToPrevious();
+                    break;
                 case "seek":
                     if (positionMs >= 0) t.seekTo(positionMs);
                     break;
@@ -209,59 +216,86 @@ final class NowPlayingMonitor {
         }
     }
 
+    /** What the followed app is playing right now. */
+    static final class Snapshot {
+        boolean active;
+        boolean playing;
+        String packageName = "";
+        String title = "";
+        String artist = "";
+        String album = "";
+        String artUri = "";
+        long durationMs;
+        /** -1 when the app doesn't report a position. */
+        long positionMs = -1;
+        float speed = 1f;
+        @Nullable Bitmap art;
+    }
+
+    boolean isStarted() {
+        return started;
+    }
+
+    /** Safe to call from any thread; a misbehaving media app must never crash LyricWave. */
+    @NonNull
+    Snapshot snapshot() {
+        Snapshot out = new Snapshot();
+        MediaController c = current;
+        if (c == null) return out;
+        try {
+            MediaMetadata md = c.getMetadata();
+            PlaybackState ps = c.getPlaybackState();
+            out.packageName = String.valueOf(c.getPackageName());
+            out.title = text(md, MediaMetadata.METADATA_KEY_TITLE);
+            if (out.title.isEmpty()) out.title = text(md, MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
+            out.artist = text(md, MediaMetadata.METADATA_KEY_ARTIST);
+            if (out.artist.isEmpty()) out.artist = text(md, MediaMetadata.METADATA_KEY_ALBUM_ARTIST);
+            if (out.artist.isEmpty()) out.artist = text(md, MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE);
+            out.album = text(md, MediaMetadata.METADATA_KEY_ALBUM);
+            String artUri = text(md, MediaMetadata.METADATA_KEY_ALBUM_ART_URI);
+            if (artUri.isEmpty()) artUri = text(md, MediaMetadata.METADATA_KEY_ART_URI);
+            if (artUri.startsWith("https://") || artUri.startsWith("http://")) out.artUri = artUri;
+            if (md != null) {
+                out.durationMs = Math.max(0, md.getLong(MediaMetadata.METADATA_KEY_DURATION));
+                out.art = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+                if (out.art == null) out.art = md.getBitmap(MediaMetadata.METADATA_KEY_ART);
+                if (out.art == null) out.art = md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+            }
+            out.playing = ps != null && ps.getState() == PlaybackState.STATE_PLAYING;
+            if (ps != null && ps.getPosition() != PlaybackState.PLAYBACK_POSITION_UNKNOWN) {
+                long position = ps.getPosition();
+                long updated = ps.getLastPositionUpdateTime();
+                out.speed = ps.getPlaybackSpeed() > 0 ? ps.getPlaybackSpeed() : 1f;
+                if (out.playing && updated > 0) position += (long) ((SystemClock.elapsedRealtime() - updated) * out.speed);
+                if (out.durationMs > 0) position = Math.min(position, out.durationMs);
+                out.positionMs = Math.max(0, position);
+            }
+            out.active = !out.title.isEmpty();
+        } catch (RuntimeException e) {
+            out.active = false;
+        }
+        return out;
+    }
+
     /** JSON snapshot of the current track for the web app. Safe to call from any thread. */
     String snapshotJson() {
         JSONObject out = new JSONObject();
         try {
+            Snapshot s = snapshot();
             out.put("access", hasAccess());
-            MediaController c = current;
-            if (c == null) {
-                out.put("active", false);
-                return out.toString();
-            }
-            MediaMetadata md = c.getMetadata();
-            PlaybackState ps = c.getPlaybackState();
-
-            String title = text(md, MediaMetadata.METADATA_KEY_TITLE);
-            if (title.isEmpty()) title = text(md, MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
-            String artist = text(md, MediaMetadata.METADATA_KEY_ARTIST);
-            if (artist.isEmpty()) artist = text(md, MediaMetadata.METADATA_KEY_ALBUM_ARTIST);
-            if (artist.isEmpty()) artist = text(md, MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE);
-
-            String artUri = text(md, MediaMetadata.METADATA_KEY_ALBUM_ART_URI);
-            if (artUri.isEmpty()) artUri = text(md, MediaMetadata.METADATA_KEY_ART_URI);
-            if (!artUri.startsWith("https://") && !artUri.startsWith("http://")) artUri = "";
-
-            long durationMs = md != null ? md.getLong(MediaMetadata.METADATA_KEY_DURATION) : 0;
-            boolean playing = ps != null && ps.getState() == PlaybackState.STATE_PLAYING;
-
-            long positionMs = -1;
-            if (ps != null && ps.getPosition() != PlaybackState.PLAYBACK_POSITION_UNKNOWN) {
-                positionMs = ps.getPosition();
-                long updated = ps.getLastPositionUpdateTime();
-                if (playing && updated > 0) {
-                    float speed = ps.getPlaybackSpeed() > 0 ? ps.getPlaybackSpeed() : 1f;
-                    positionMs += (long) ((SystemClock.elapsedRealtime() - updated) * speed);
-                }
-                if (durationMs > 0) positionMs = Math.min(positionMs, durationMs);
-                positionMs = Math.max(0, positionMs);
-            }
-
-            out.put("active", !title.isEmpty());
-            out.put("package", c.getPackageName());
-            out.put("title", title);
-            out.put("artist", artist);
-            out.put("album", text(md, MediaMetadata.METADATA_KEY_ALBUM));
-            out.put("artUri", artUri);
-            out.put("durationMs", Math.max(0, durationMs));
-            out.put("positionMs", positionMs);
-            out.put("isPlaying", playing);
-        } catch (JSONException | RuntimeException e) {
-            // A misbehaving media app must never crash LyricWave.
-            try {
-                out.put("active", false);
-            } catch (JSONException ignored) {
-            }
+            out.put("active", s.active);
+            if (!s.active) return out.toString();
+            out.put("package", s.packageName);
+            out.put("title", s.title);
+            out.put("artist", s.artist);
+            out.put("album", s.album);
+            out.put("artUri", s.artUri);
+            out.put("hasArt", s.art != null);
+            out.put("durationMs", s.durationMs);
+            out.put("positionMs", s.positionMs);
+            out.put("isPlaying", s.playing);
+        } catch (JSONException e) {
+            return "{\"access\":true,\"active\":false}";
         }
         return out.toString();
     }

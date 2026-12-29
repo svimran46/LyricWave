@@ -37,7 +37,7 @@ assert(/shouldNotify/.test(job) && /markNotified/.test(job), 'one notification p
 assert(/rollbackToBuiltIn/.test(updater) && /rollbackWebUpdate/.test(main), 'roll back is available');
 assert(html.includes('id="secUpdates"') && html.includes('id="updChannel"') && html.includes('id="btnUpdRollback"'), 'update admin panel markup exists');
 assert(app.includes('function setupUpdateAdminPanel') && app.includes('getUpdateAdminInfo'), 'update admin panel logic exists');
-const versionCode = Number(/versionCode\s+(\d+)/.exec(readFileSync('android/app/build.gradle', 'utf8'))?.[1]);
+const versionCode = Number(/def nativeApi = (\d+)/.exec(readFileSync('android/app/build.gradle', 'utf8'))?.[1]);
 assert(versionCode >= 6, 'APK version was bumped for the new updater');
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: only the library copy and the floating-lyrics settings; never logins or web data. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="backup/" />
+        <include domain="sharedpref" path="live_lyrics.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="backup/" />
+        <include domain="sharedpref" path="live_lyrics.xml" />
+    </device-transfer>
+</data-extraction-rules>
