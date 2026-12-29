@@ -1,5 +1,8 @@
 /** Unit tests: name guessing, backup lyrics, slowed / sped-up edits, recognition fallbacks. */
-import { songGuesses, songFit, plainTitle, isSpeedEdit } from './song-match.js';
+import { songGuesses, songFit, plainTitle, isSpeedEdit, uploadNames } from './song-match.js';
+import { lyricsInDescription, fromYoutube } from './youtube-lyrics.js';
+import { cleanNowPlayingMetadata } from './phone-source.js';
+import { toLrc } from './android-app.js';
 import { fetchLyrics, fitToEditSpeed } from './lyrics.js';
 import { cleanNeteaseLrc, onRequestGet } from './functions/api/lyrics.js';
 import { MicSource, computeTrackPosition } from './mic.js';
@@ -28,10 +31,46 @@ assert(songFit(g, { title: 'Gulaab', artist: 'Dilpreet Dhillon' }) === -1, 'Anot
 assert(songFit({ title: '夜に駆ける', artist: 'YOASOBI' }, { title: '夜に駆ける(inst)', artist: 'YOASOBI' }) === -1, 'Instrumental versions are rejected');
 assert(songFit({ title: 'Hello', artist: 'Adele' }, { title: 'A Different Song', artist: 'Adele' }) === -1, 'Same artist, other song is rejected');
 
+// Titles of real lyrical videos
+const up = (t, by = 'T-Series') => uploadNames(t, by);
+assert(up('LYRICAL: Main Agar Kahoon | Om Shanti Om | Shahrukh Khan,Deepika Padukone | Sonu Nigam,Shreya Ghosal').titles[0] === 'Main Agar Kahoon', 'Lyrical video: song name');
+assert(up('Lyrical: Tum Hi Aana | Marjaavaan | Riteish D |Jubin Nautiyal,Payal Dev').people.includes('Jubin Nautiyal'), 'Lyrical video: singers');
+assert(up('Arijit Singh | Saanson Ko - Lyrical Video | Mannara', 'Sony Music India').titles[0] === 'Saanson Ko', 'The part marked as lyric video is the song');
+assert(up('Samjhawan (Lyrics) - Arijit Singh & Shreya Ghoshal', 'Samjhawan Fans').titles[0] === 'Samjhawan', '"Song (Lyrics) - Artist"');
+assert(up('Bruno Mars - Just The Way You Are (Lyrics)', 'Airwave').titles[0] === 'Just The Way You Are', '"Artist - Song (Lyrics)"');
+assert(up('Tumi Ele || তুমি এলে || Hridoy Khan', 'G Series').titles.includes('তুমি এলে'), 'The name in the other script is tried too');
+assert(up('Lana Del Rey - Video Games', 'LanaDelReyVEVO').titles[0] === 'Video Games', 'Real names with "video" stay');
+const lyrical = { title: 'Guzarish', artist: 'T-Series', uploadTitle: 'LYRICAL: Guzarish | Ghajini | Javed Ali | T-Series', uploader: 'T-Series' };
+assert(songFit(songGuesses(lyrical)[0], { title: 'Guzarish', artist: 'Javed Ali, A.R. Rahman' }) === 0, 'Any credited person confirms the song');
+assert(songFit(songGuesses(lyrical)[0], { title: 'Guzarish', artist: 'Someone Else' }) === -1, 'A stranger does not');
+const shown = cleanNowPlayingMetadata({ title: 'Meghomilon (মেঘ মিলন) - Tanjib Sarowar | Lyrics Video', artist: 'LYRICS FORMATION', package: 'com.google.android.youtube' });
+assert(shown.title && !/Lyrics/.test(shown.title), 'Shown title has no upload noise');
+
+const words8 = ['one line here', 'two line here', 'three line here', 'four line here', 'five line here', 'six line here', 'seven line here', 'eight line here'];
+assert(lyricsInDescription(`Buy it: https://x.y\n\n🎤 Lyrics: A - B\nSinger: C\n${words8.join('\n')}\n\nFollow us\nhttps://z`) === words8.join('\n'), 'Lyrics are taken from a description');
+assert(lyricsInDescription(`Great song, no words.\nSinger: A\nLabel: B`) === '', 'A description without lyrics gives nothing');
+assert(toLrc({ status: 'synced', syncedLines: [{ timeMs: 1000, text: 'মন' }, { timeMs: 2000, text: 'Hi' }] }, ['mon']) === '[00:01.000]mon\u001fমন\n[00:02.000]Hi', 'Phone gets English letters first, then the original');
+
 // NetEase text
 const lrc = '[00:00.00] 作词 : Chris Martin\n[00:01.00] Produced by: X\n[00:33.79]Look at the stars\n[00:36.78]Look how they shine\n[00:42.07]And everything you do\n[00:45.00]Note: keep this';
 assert(cleanNeteaseLrc(lrc).startsWith('[00:33.79]') && cleanNeteaseLrc(lrc).includes('Note: keep'), 'Credit lines dropped, sung lines kept');
 assert(cleanNeteaseLrc('[00:00.00]纯音乐，请欣赏') === null, 'Placeholder text is not lyrics');
+
+// YouTube source, inside the backup endpoint
+const timed = Array.from({ length: 6 }, (_, i) => ({ lyricLine: `Sung line ${i}`, cueRange: { startTimeMilliseconds: String(1000 + i * 65000) } }));
+globalThis.fetch = async (u, o) => {
+  const s = String(u); const b = o?.body ? JSON.parse(o.body) : {};
+  if (s.includes('www.youtube.com/youtubei/v1/search')) return reply({ x: [{ videoRenderer: { videoId: 'vid', title: { runs: [{ text: 'LYRICAL: Guzarish | Javed Ali' }] }, ownerText: { runs: [{ text: 'T-Series' }] }, lengthText: { simpleText: '5:48' } } }] });
+  if (s.includes('music.youtube.com/youtubei/v1/next')) return reply({ a: { browseId: 'MPLYabc' } });
+  if (s.includes('/browse') && b.context.client.clientName === 'ANDROID_MUSIC') return reply({ q: { timedLyricsData: timed } });
+  return s.includes('youtube.com') ? reply({}) : reply({}, 404);
+};
+const yt = await (await onRequestGet({ request: new Request(`https://x.test/api/lyrics?${new URLSearchParams({ title: 'Guzarish', artist: 'T-Series', duration: '348', raw: 'LYRICAL: Guzarish | Javed Ali', by: 'T-Series' })}`) })).json();
+assert(yt.source === 'youtube-music' && yt.syncedLyrics.includes('[01:06.00]Sung line 1'), 'Timed YouTube lyrics of the playing video');
+
+let ytAsked = 0;
+await fromYoutube({ raw: 'A - B', guesses: [{ title: 'B', artist: 'A' }] }, async () => { ytAsked++; throw new Error('429'); }).catch(() => {});
+assert(ytAsked === 1, 'YouTube is not asked again after it refuses');
 
 // Backup endpoint
 const songs = (artist) => ({ result: { songs: [{ id: 5, name: 'Yellow', duration: 267000, artists: [{ name: artist }] }] } });

@@ -107,6 +107,74 @@ export function plainTitle(title) {
   return t || raw;
 }
 
+// Video titles carry the film, the cast, the label and "Official Lyrical Video" around the song's name.
+const UPLOAD_NOISE_RE = /(?<![\p{L}\p{N}])(?:(?:full|official|new|latest)\s+)*(?:(?:lyrical|lyrics?|music|full|official)\s+(?:video|audio|song|visuali[sz]er)(?:\s+(?:song|lyrics?))?|video\s+song|full\s+song|art\s+track|with\s+lyrics|lyrical|lyrics?|official|visuali[sz]er|trending|4k|8k|hd|hq|লিরিক্স?|लिरिक्स)(?![\p{L}\p{N}])/giu;
+const NOT_LATIN_RE = /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u;
+const GENERIC_RE = /^(?:(?:bangla|bengali|hindi|tamil|telugu|punjabi|malayalam|kannada|urdu|english|new|old|sad|love|romantic|band|movie|film|music|audio|video|songs?|album|indie|pop|version|eng|kor)\s*)+$/i;
+
+const tidyPart = (s) => String(s || '').replace(UPLOAD_NOISE_RE, ' ').replace(/[()[\]【】{}]/g, ' ').replace(/\s+/g, ' ')
+  .replace(/^[\s\-–—:;,.&'"“”‘’!~*]+|[\s\-–—:;,&'"“”‘’~*]+$/g, '').trim();
+
+/**
+ * Takes a video upload's own title apart: "LYRICAL: Guzarish | Ghajini | Javed Ali | T-Series" ->
+ * the names the song may have, and everyone who may be its artist.
+ * @returns {{titles:string[], people:string[]}}
+ */
+export function uploadNames(rawTitle, uploader = '') {
+  const raw = String(rawTitle || '').normalize('NFC').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]|\p{Extended_Pictographic}|\ufe0f/gu, '').replace(/#[\p{L}\p{M}\p{N}_]+/gu, ' ').replace(/@/g, ' ');
+  const segments = raw.split(/\s*(?:[|｜¦\\•]+|\s\/{1,2}\s)\s*/).map((s) => s.trim()).filter(Boolean);
+  const titles = [];
+  const people = [];
+  const put = (list, v) => { const t = tidyPart(v); if (words(t).length > 1 && !GENERIC_RE.test(words(t)) && !list.some((o) => words(o) === words(t))) list.push(t); };
+  const putPeople = (v) => String(v || '').replace(/[([][^)\]]*[)\]]/g, (b) => `,${b.slice(1, -1)},`)
+    .split(/\s*(?:,|&|;|\/|\band\b|\bfeat\.?|\bft\.?|\bfeaturing\b|\bwith\b|\bx\b|\bby\b|\s[-–—]\s|:)\s*/i).forEach((n) => put(people, n));
+  const named = (s) => { const t = words(tidyPart(s)); return t.length > 1 && !GENERIC_RE.test(t); };
+  const marked = (s) => { UPLOAD_NOISE_RE.lastIndex = 0; return UPLOAD_NOISE_RE.test(s); };
+  let songAt = segments.findIndex(named);
+  // "Arijit Singh | Saanson Ko - Lyrical Video": the part marked as the lyric video is the song
+  if (songAt >= 0 && !marked(segments[songAt]) && !/\s[-–—]\s/.test(segments[songAt]) && /[-–—([]\s*(?:official\s+)?lyric/i.test(segments[songAt + 1] || '') && named(segments[songAt + 1].split(/[-–—([]/)[0])) songAt++;
+  if (songAt < 0) return { titles, people };
+  const main = segments[songAt];
+  // "Alo | আলো | Tahsan": the same name in the other script
+  const also = segments.slice(songAt + 1).filter((s) => NOT_LATIN_RE.test(s) !== NOT_LATIN_RE.test(main)).slice(0, 1);
+  const channel = words(cleanArtist(uploader));
+  const isUploader = (p) => { const w = words(p); return w && channel && (w === channel || channel.replace(/ /g, '') === w.replace(/ /g, '')); };
+  const bare = main.replace(/[([【][^)\]】]*[)\]】]/g, (b) => (marked(b) ? ' lyrics ' : ' '));
+  const dashed = bare.split(/\s+[-–—]+\s+|\s[-–—]+(?=\S)|(?<=\S)[-–—]+\s/).filter((p) => words(tidyPart(p)));
+  // The side marked "(Lyrics)" is the song and the uploader's own name is the artist;
+  // otherwise "Artist - Title" is the usual order
+  const order = dashed.length > 1 ? [...dashed.slice(1), dashed[0]].sort((a, b) => isUploader(a) - isUploader(b) || marked(b) - marked(a)) : dashed;
+  for (const part of order) {
+    if (isUploader(part) && order.length > 1) continue;
+    const quoted = part.match(/["“”]([^"“”]{2,})["“”]/);
+    if (quoted) put(titles, quoted[1]);
+    const colon = part.split(/\s*:\s*/).filter((p) => words(tidyPart(p)));
+    colon.slice(1).forEach((p) => put(titles, p));
+    if (colon.length === 1 || !marked(colon[0])) put(titles, colon.length > 1 ? colon[0] : part.replace(/\s+(?:feat\.?|ft\.?|featuring|by)\s.*$/i, ''));
+  }
+  // "Ei obelay (Lyrics) Shironamhin": what follows the bracket is usually the band
+  const cut = dashed.length === 1 && main.match(/^(.{3,}?)\s*[([][^)\]]*[)\]]\s*(\p{L}.*)$/u);
+  if (cut) { put(titles, cut[1]); putPeople(cut[2]); }
+  // 'GOAT | "I'm Good" by Jelly Roll'
+  for (const s of segments.slice(songAt + 1)) { const q = s.match(/["“”]([^"“”]{2,})["“”]/); if (q) titles.unshift(tidyPart(q[1])); }
+  for (const b of main.match(/[([【][^)\]】]*[)\]】]/g) || []) if (NOT_LATIN_RE.test(b)) put(titles, b);
+  also.forEach((s) => put(titles, s));
+  for (const t of [...titles]) { // "মোহ-Moho" is one name in two scripts
+    const halves = t.split(/[-–—]/);
+    if (halves.length === 2 && NOT_LATIN_RE.test(halves[0]) !== NOT_LATIN_RE.test(halves[1])) halves.forEach((h) => put(titles, h));
+  }
+  if (dashed.length > 1) dashed.forEach(putPeople);
+  segments.forEach((s, i) => { if (i !== songAt) putPeople(s); else (s.match(/[([][^)\]]*[)\]]|\b(?:feat\.?|ft\.?|by)\s.*$/gi) || []).forEach(putPeople); });
+  putPeople(cleanArtist(uploader).replace(/\s+and\s+\d+\s+more$/i, ''));
+  for (const t of [...titles]) { // "মন মাঝি রে Mon Majhi Re", "Oorugalleke Pilla Song Telugu"
+    const latin = t.replace(/[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]+/gu, ' ');
+    if (NOT_LATIN_RE.test(t) && words(latin).length > 3) { put(titles, t.replace(/\p{Script=Latin}+/gu, ' ')); put(titles, latin); }
+    const short = t.replace(/(?:\s+(?:song|songs|telugu|tamil|hindi|bangla|bengali|punjabi|malayalam|kannada|(?:sad|female|male|film|movie)\s+version))+$/i, '');
+    if (short !== t && words(short).length > 3) { const at = titles.indexOf(t); titles.splice(at, 0, short); }
+  }
+  return { titles: titles.slice(0, 5), people: people.slice(0, 16) };
+}
+
 /**
  * The names a song may really have, most likely first: the cleaned title, "Artist - Title" uploads
  * taken apart, each credited artist, the recognizer's other names, and title/artist swapped.
@@ -120,6 +188,13 @@ export function songGuesses(track, max = 6) {
     const key = `${words(g.title)}__${words(g.artist)}`;
     if (!out.some((o) => `${words(o.title)}__${words(o.artist)}` === key)) out.push(g);
   };
+  if (track?.uploadTitle) {
+    const { titles, people } = uploadNames(track.uploadTitle, track.uploader);
+    for (const t of titles) {
+      if (!out.some((o) => words(o.title) === words(t))) out.push({ title: t, artist: people.find((p) => words(p) !== words(t)) || '', people: people.filter((p) => words(p) !== words(t)) });
+    }
+    if (out.length) return out.slice(0, max);
+  }
   const title = String(track?.title || '');
   const artist = cleanArtist(track?.artist || track?.artists || '');
   const names = splitArtists(artist);
@@ -148,6 +223,15 @@ const OTHER_RECORDING_RE = /\b(?:inst|instrumental|karaoke|off vocal)\b/i;
  * The artist always has to agree, either in its own field or inside the title.
  */
 export function songFit(guess, row) {
+  if (guess?.people) {
+    let best = -1;
+    for (const artist of guess.people) {
+      const fit = songFit({ title: guess.title, artist }, row);
+      if (fit === 0) return 0;
+      if (fit > 0) best = fit;
+    }
+    return best;
+  }
   const want = words(guess.title);
   const wantArtist = words(guess.artist);
   const rowTitle = String(row?.title || '');

@@ -2867,6 +2867,7 @@ body::before {
 }
 
 .reel-line-translation {
+  white-space: pre-line;
   margin-top: 0.4rem;
   font-family: var(--reel-font);
   color: var(--reel-text-color);

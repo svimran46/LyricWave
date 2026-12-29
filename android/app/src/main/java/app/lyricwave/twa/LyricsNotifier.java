@@ -53,7 +53,7 @@ final class LyricsNotifier {
         if (!s.playing) handler.postDelayed(cancelPaused, KEEP_PAUSED_MS);
         boolean floatingLocked = LiveLyrics.get(app).isFloating() && LiveLyrics.get(app).floating().isLocked();
         String line = LiveLyrics.statusText(app, s);
-        String now = currentSong + "\n" + line + "\n" + s.next + "\n" + s.playing + floatingLocked + (s.art != null);
+        String now = currentSong + "\n" + line + "\n" + s.under() + "\n" + s.playing + floatingLocked + (s.art != null);
         if (now.equals(shown)) return;
         shown = now;
 
@@ -66,7 +66,7 @@ final class LyricsNotifier {
             nm.createNotificationChannel(ch);
         }
         String song = s.title + (s.artist.isEmpty() ? "" : " · " + s.artist);
-        String under = s.next.isEmpty() ? song : s.next;
+        String under = s.under().isEmpty() ? song : s.under();
         PendingIntent open = PendingIntent.getActivity(app, 20, MainActivity.launchIntent(app, null),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder b = new NotificationCompat.Builder(app, CHANNEL_ID)

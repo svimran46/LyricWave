@@ -127,7 +127,7 @@ assert(detectCyrillicLang('Привет, как дела?') === 'ru', 'Detects R
 // Hindi / Devanagari romanization
 {
   const resHi = romanizeLine('तुम ही हो', 'hi');
-  assert(resHi === 'tum hee ho', `Hindi Devanagari romanized: got "${resHi}"`);
+  assert(resHi === 'tum hi ho', `Hindi Devanagari romanized: got "${resHi}"`);
 
   const resHiAuto = romanizeLine('नमस्ते', 'auto');
   assert(resHiAuto === 'namaste', `Hindi auto-detection: got "${resHiAuto}"`);
@@ -169,7 +169,8 @@ assert(detectCyrillicLang('Привет, как дела?') === 'ru', 'Detects R
 // Bengali romanization
 {
   const resBn = romanizeLine('আমি তোমাকে ভালোবাসি', 'bn');
-  assert(resBn === 'ami tomake bhalobashi', `Bengali romanized: got "${resBn}"`);
+  assert(resBn === 'ami tomake bhalobasi', `Bengali romanized: got "${resBn}"`);
+  assert(romanizeLine('মন চায়') === 'mon chay' && romanizeLine('ग़म') === 'gham', 'Letters with a dot below are spelled out');
 }
 
 // Punjabi / Gurmukhi romanization

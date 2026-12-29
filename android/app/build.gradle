@@ -120,7 +120,7 @@ dependencies {
 def webAppFiles = [
     'index.html', 'privacy.html', 'styles.css', 'manifest.webmanifest',
     'app.js', 'audio-reactive.js', 'auth.js', 'config.js', 'engine.js', 'lastfm.js', 'lyrics.js',
-    'mic.js', 'phone-source.js', 'reel.js', 'search.js', 'song-match.js', 'translation.js', 'mini-window.js', 'lyric-video.js', 'mp4.js', 'shazam-core.js',
+    'mic.js', 'phone-source.js', 'reel.js', 'search.js', 'song-match.js', 'youtube-lyrics.js', 'translation.js', 'mini-window.js', 'lyric-video.js', 'mp4.js', 'shazam-core.js',
     'spotify-source.js', 'translate.js', 'types.js', 'visuals.js', 'card.js',
     'db.js', 'musicbrainz.js', 'library.js', 'library-view.js', 'openverse.js', 'user-lyrics.js', 'queue.js', 'playlists.js', 'backup.js',
     'kinetic.js', 'visualizers.js', 'song-visuals.js', 'butterchurn.min.js', 'butterchurn-presets.js', 'android-app.js'

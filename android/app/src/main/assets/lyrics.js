@@ -10,6 +10,7 @@
 import { openAppDB, LYRICS_STORE } from './db.js';
 import { CONFIG } from './config.js';
 import { songGuesses, songFit, isSpeedEdit, plainTitle } from './song-match.js';
+import { fromYoutube, phoneTransport } from './youtube-lyrics.js';
 
 const LRCLIB_GET_URL = 'https://lrclib.net/api/get';
 const LRCLIB_SEARCH_URL = 'https://lrclib.net/api/search';
@@ -293,7 +294,7 @@ export function fitToEditSpeed(lyrics, track) {
   };
 }
 
-const BACKUP_NAMES = { netease: 'NetEase Cloud Music', 'lyrics.ovh': 'Lyrics.ovh' };
+const BACKUP_NAMES = { netease: 'NetEase Cloud Music', 'lyrics.ovh': 'Lyrics.ovh', 'youtube-music': 'YouTube Music', 'youtube-video': 'the YouTube video’s description' };
 
 /** Musixmatch asks for its copyright text, a link to the song and a view counter with every lyric. */
 function musixmatchRights(row) {
@@ -322,9 +323,22 @@ async function fetchBackupLyrics(track, durationSec) {
   if (durationSec) params.set('duration', String(durationSec));
   const alt = (Array.isArray(track.lookupCandidates) ? track.lookupCandidates : []).slice(0, 3).map((c) => [c?.title || '', c?.artist || '']);
   if (alt.length) params.set('alt', JSON.stringify(alt).slice(0, 600));
-  const res = await fetch(`${CONFIG.API_BASE_URL || ''}/api/lyrics?${params}`, { signal: timeoutSignal(14000) });
-  if (!res.ok) return null;
-  const d = await res.json();
+  if (track.uploadTitle) {
+    params.set('raw', String(track.uploadTitle).slice(0, 300));
+    params.set('by', String(track.uploader || '').slice(0, 200));
+  }
+  if (track.force) params.set('fresh', '1');
+  const send = phoneTransport();
+  if (send) params.set('yt', '0');
+  let d = null;
+  try {
+    const res = await fetch(`${CONFIG.API_BASE_URL || ''}/api/lyrics?${params}`, { signal: timeoutSignal(track.force ? 25000 : 18000) });
+    if (res.ok) d = await res.json();
+  } catch {}
+  if (send && !d?.syncedLyrics) {
+    const video = await fromYoutube({ raw: track.uploadTitle || '', uploader: track.uploader || '', guesses: songGuesses(track), duration: durationSec }, send).catch(() => null);
+    if (video?.syncedLyrics || (video && !d?.plainLyrics)) d = video;
+  }
   if (!d || (!d.syncedLyrics && !d.plainLyrics)) return null;
   return { ...d, backup: d.source };
 }
@@ -348,7 +362,9 @@ async function searchLyricSources(track, primaryArtist) {
   let limited = false;
   const ask = async (url, params) => {
     try {
-      const res = await fetch(params ? `${url}?${new URLSearchParams(params)}` : url, { headers: LRCLIB_HEADERS, signal: timeoutSignal(9000) });
+      const get = () => fetch(params ? `${url}?${new URLSearchParams(params)}` : url, { headers: LRCLIB_HEADERS, signal: timeoutSignal(9000) });
+      let res = await get();
+      if (res.status === 429) { await new Promise((r) => setTimeout(r, 1500)); res = await get(); }
       if (res.status === 429) limited = true;
       else if (res.status < 500) answered++;
       return res.ok ? await res.json() : null;
@@ -391,6 +407,8 @@ async function searchLyricSources(track, primaryArtist) {
       scored.sort((x, y) => quality(y.r) - quality(x.r) || x.fit - y.fit || (x.off > 3) - (y.off > 3) || x.off - y.off);
       return scored[0]?.r || null;
     };
+    // A video's names are looser evidence, so its length has to be close as well
+    const nearLength = (r) => !track.uploadTitle || speedEdit || !durationSec || Math.abs((Number(r.duration) || 0) - durationSec) <= 45;
     const asSong = (r) => ({ title: r.trackName || r.name, artist: r.artistName });
     const search = (async () => {
       // Names the recognizer gave besides the main one are exact spellings: look them up directly
@@ -399,16 +417,18 @@ async function searchLyricSources(track, primaryArtist) {
       (await Promise.all(known.map((c) => ask(LRCLIB_GET_URL, { track_name: plainTitle(c.title), artist_name: c.artist })))).forEach(consider);
       for (let i = 0; i < guesses.length && quality(best) < 3; i += 3) {
         const found = await Promise.all(guesses.slice(i, i + 3).map(async (g) =>
-          pick(await ask(LRCLIB_SEARCH_URL, { q: `${g.artist} ${g.title}`.trim() }), (r) => songFit(g, asSong(r)))));
+          pick(await ask(LRCLIB_SEARCH_URL, { q: `${g.artist} ${g.title}`.trim() }), (r) => (nearLength(r) ? songFit(g, asSong(r)) : -1))));
         found.forEach(consider);
       }
       // The artist may be written differently there (another script, "Weeknd, The"): then the
       // title has to be the same and the length has to agree within 3 seconds.
       if (quality(best) < 3 && durationSec && !speedEdit) {
-        const titles = [...new Set(guesses.map((g) => g.title))].slice(0, 3);
+        // For a video only the likeliest name, or the one in its own script, is safe without an artist
+        const sure = track.uploadTitle ? guesses.filter((g, i) => !i || /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(g.title)) : guesses;
+        const titles = [...new Set(sure.map((g) => g.title))].slice(0, 3);
         const found = await Promise.all(titles.map(async (t) =>
           pick(await ask(LRCLIB_SEARCH_URL, { track_name: t }), (r) =>
-            (titlesMatch(t, r.trackName) && Math.abs((Number(r.duration) || 0) - durationSec) <= 3 ? 0 : -1))));
+            (titlesMatch(t, r.trackName) && Math.abs((Number(r.duration) || 0) - durationSec) <= (track.force ? 8 : 3) ? 0 : -1))));
         found.forEach(consider);
       }
     })();
@@ -466,6 +486,10 @@ export async function fetchLrclibLyrics(track) {
   }
 
   // 1. Check in-memory cache (ignore stale negative not_found entries)
+  if (track.force) {
+    memoryCache.delete(cacheKey);
+    memoryCache.delete(idbKey);
+  }
   if (memoryCache.has(cacheKey)) {
     const mem = memoryCache.get(cacheKey);
     if (mem && mem.status !== 'not_found') return mem;
@@ -479,7 +503,7 @@ export async function fetchLrclibLyrics(track) {
 
   // 2. Check IndexedDB 30-day cache
   try {
-    const idbCached = await getIdbCachedLyrics(idbKey);
+    const idbCached = track.force ? null : await getIdbCachedLyrics(idbKey);
     if (idbCached && idbCached.status !== 'not_found' && (idbCached.status !== 'instrumental' || idbCached.confirmed)) {
       memoryCache.set(cacheKey, idbCached);
       memoryCache.set(idbKey, idbCached);
@@ -490,7 +514,7 @@ export async function fetchLrclibLyrics(track) {
   }
 
   // 3. Check localStorage cache fallback
-  if (typeof localStorage !== 'undefined') {
+  if (typeof localStorage !== 'undefined' && !track.force) {
     try {
       const cachedItem = localStorage.getItem(`${STORAGE_CACHE_PREFIX}${cacheKey}`);
       if (cachedItem) {

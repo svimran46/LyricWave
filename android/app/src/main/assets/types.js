@@ -197,6 +197,12 @@ export function normalizeNowPlaying(data) {
       .slice(0, 6)
       .map(c => ({ title: String(c.title), artist: String(c.artist || ''), duration: Number(c.duration) || 0 }));
   }
+  // A playing video's own title and channel, before any clean-up (see uploadNames in song-match.js)
+  if (data.uploadTitle) {
+    res.uploadTitle = String(data.uploadTitle);
+    res.uploader = String(data.uploader || '');
+  }
+  if (data.force) res.force = true;
   if (data.lrclibId) {
     res.lrclibId = data.lrclibId;
   }

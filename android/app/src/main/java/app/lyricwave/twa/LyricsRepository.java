@@ -50,7 +50,7 @@ final class LyricsRepository {
     }
 
     @NonNull
-    Result find(String title, String artist, String album, long durationMs, String key) {
+    Result find(String title, String artist, String album, long durationMs, String key, String rawTitle, String rawArtist) {
         List<LyricsCore.Line> saved = LyricsCore.parseLrc(read(key));
         if (!saved.isEmpty()) return new Result(saved, false);
         boolean failed = false;
@@ -59,7 +59,7 @@ final class LyricsRepository {
             try {
                 if (step == 0) found[0] = exact(title, artist, album, durationMs);
                 else if (step == 1) found[0] = search(title, artist, durationMs);
-                else found[0] = backup(title, artist, durationMs);
+                else found[0] = backup(title, artist, durationMs, rawTitle, rawArtist);
             } catch (IOException | JSONException e) {
                 failed = true;
             }
@@ -68,6 +68,10 @@ final class LyricsRepository {
         if (lines.isEmpty()) return new Result(Collections.emptyList(), failed);
         save(key, found[0]);
         return new Result(lines, false);
+    }
+
+    void savePlayingLyrics(String key, String lrc) {
+        if (!LyricsCore.parseLrc(lrc).isEmpty()) save(key, lrc);
     }
 
     /** Lyrics the page is showing for this song, including ones the user timed or corrected. */
@@ -112,9 +116,11 @@ final class LyricsRepository {
         return bestOff <= 12 ? best : null;
     }
 
-    private static String backup(String title, String artist, long durationMs) throws IOException, JSONException {
-        String body = get("https://lyricwave.pages.dev/api/lyrics?title=" + enc(title) + "&artist=" + enc(artist)
-                + (durationMs > 0 ? "&duration=" + Math.round(durationMs / 1000.0) : ""));
+    private static String backup(String title, String artist, long durationMs, String rawTitle, String rawArtist) throws IOException, JSONException {
+        String body = get("https://lyricwave.pages.dev/api/lyrics?title=" + enc(title) + "&artist=" + enc(artist.isEmpty() ? "Unknown Artist" : artist)
+                + (durationMs > 0 ? "&duration=" + Math.round(durationMs / 1000.0) : "")
+                // A video: the server takes its full title and channel apart, and asks LRCLIB with every likely name
+                + (rawTitle.isEmpty() ? "" : "&lrclib=1&raw=" + enc(rawTitle) + "&by=" + enc(rawArtist)));
         if (body == null || !body.trim().startsWith("{")) return null;
         JSONObject o = new JSONObject(body);
         // Musixmatch's terms don't allow keeping or re-showing its lyrics here
@@ -131,6 +137,25 @@ final class LyricsRepository {
             return URLEncoder.encode(s, "UTF-8");
         } catch (java.io.UnsupportedEncodingException e) {
             return "";
+        }
+    }
+
+    /** Answer to a small JSON request. */
+    static String post(String url, String json) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(8_000);
+        c.setReadTimeout(10_000);
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setRequestProperty("Content-Type", "application/json");
+        try {
+            c.getOutputStream().write(json.getBytes(StandardCharsets.UTF_8));
+            if (c.getResponseCode() != HttpURLConnection.HTTP_OK) throw new IOException("HTTP " + c.getResponseCode());
+            try (InputStream in = c.getInputStream()) {
+                return new String(readAll(in, 6 * MAX_BYTES), StandardCharsets.UTF_8);
+            }
+        } finally {
+            c.disconnect();
         }
     }
 
@@ -153,11 +178,15 @@ final class LyricsRepository {
     }
 
     private static byte[] readAll(InputStream in) throws IOException {
+        return readAll(in, MAX_BYTES);
+    }
+
+    private static byte[] readAll(InputStream in, int max) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[8192];
         int n;
         while ((n = in.read(buf)) != -1) {
-            if (out.size() + n > MAX_BYTES) throw new IOException("response too large");
+            if (out.size() + n > max) throw new IOException("response too large");
             out.write(buf, 0, n);
         }
         return out.toByteArray();

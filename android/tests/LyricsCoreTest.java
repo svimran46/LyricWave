@@ -20,8 +20,14 @@ public class LyricsCoreTest {
         eq(LyricsCore.indexAt(l, 0), -1, "before the first line");
         eq(LyricsCore.indexAt(l, 1200), 0, "exactly on a line");
         eq(LyricsCore.indexAt(l, 999999), 4, "after the last line");
-        eq(LyricsCore.nextText(l, 0), "Second", "next skips gaps");
-        eq(LyricsCore.nextText(l, 4), "", "no next at the end");
+        eq(LyricsCore.nextText(l, 0, true), "Second", "next skips gaps");
+        eq(LyricsCore.nextText(l, 4, true), "", "no next at the end");
+        java.util.List<LyricsCore.Line> two = LyricsCore.parseLrc("[00:01.00]mon chay\u001fমন চায়\n[00:02.00]Plain");
+        eq(LyricsCore.top(two.get(0), true) + "/" + two.get(0).text, "mon chay/মন চায়", "English letters first, original kept");
+        eq(LyricsCore.top(two.get(0), false), "মন চায়", "original only when switched off");
+        eq(LyricsCore.top(two.get(1), true), "Plain", "Latin lines are untouched");
+        eq(String.valueOf(LyricsCore.needsRoman("মন") && !LyricsCore.needsRoman("Où es-tu? 12")), "true", "only other scripts need English letters");
+        eq(LyricsCore.plainTitle("LYRICAL: Guzarish | Ghajini | Asin"), "Guzarish", "lyrical video titles are shortened");
         eq(LyricsCore.parseLrc(null).size(), 0, "no lyrics");
 
         String[] n = LyricsCore.cleanNames("Coldplay - Yellow (Official Video)", "ColdplayVEVO", "com.google.android.youtube");

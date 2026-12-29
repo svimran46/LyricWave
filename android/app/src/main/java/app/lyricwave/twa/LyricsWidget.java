@@ -39,14 +39,14 @@ public class LyricsWidget extends AppWidgetProvider {
         LiveLyrics live = LiveLyrics.get(c);
         String line = s.active ? LiveLyrics.statusText(c, s)
                 : c.getString(live.hasAccess() ? R.string.widget_idle : R.string.widget_setup);
-        String now = s.key() + "\n" + line + "\n" + s.next + s.playing + s.active + (s.art != null);
+        String now = s.key() + "\n" + line + "\n" + s.under() + s.playing + s.active + (s.art != null);
         if (now.equals(shown)) return;
         shown = now;
 
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_lyrics);
         v.setTextViewText(R.id.widget_line, line);
-        v.setTextViewText(R.id.widget_next, s.next);
-        v.setViewVisibility(R.id.widget_next, s.next.isEmpty() ? View.GONE : View.VISIBLE);
+        v.setTextViewText(R.id.widget_next, s.under());
+        v.setViewVisibility(R.id.widget_next, s.under().isEmpty() ? View.GONE : View.VISIBLE);
         v.setTextViewText(R.id.widget_song, s.active ? s.title + (s.artist.isEmpty() ? "" : " · " + s.artist) : "LyricWave");
         v.setViewVisibility(R.id.widget_buttons, s.active ? View.VISIBLE : View.GONE);
         if (s.art != null && !s.key().equals(artSong)) {

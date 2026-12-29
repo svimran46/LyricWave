@@ -90,7 +90,7 @@ final class FloatingLyrics {
         String text = LiveLyrics.statusText(app, s);
         if (!TextUtils.equals(lineView.getText(), text)) lineView.setText(text);
         String under = s.line.isEmpty() && s.status != LiveLyrics.FOUND
-                ? s.title + (s.artist.isEmpty() ? "" : " · " + s.artist) : s.next;
+                ? s.title + (s.artist.isEmpty() ? "" : " · " + s.artist) : s.under();
         if (!TextUtils.equals(nextView.getText(), under)) nextView.setText(under);
         nextView.setVisibility(under.isEmpty() ? View.GONE : View.VISIBLE);
     }

@@ -14,7 +14,7 @@ LyricWave features a source-agnostic architecture coordinating 4 input methods:
    - Tap "Listen": recognition is tried after 4, 8 and 12 seconds of room audio and stops at the first match.
    - The **Shazam fingerprint is computed on the device** (`shazam-core.js`, byte-identical to SongRec/shazamio, pinned by `test-shazam.js`). Only the few-KB signature is sent; the desktop app asks Shazam directly from its main process, everything else goes through `/api/recognize`, which only proxies it.
    - `/api/recognize` walks a provider chain: Shazam (no keys), then ACRCloud / AudD when their credentials are configured. A clean "no match" is a normal 200 answer.
-   - `/api/lyrics` is asked when LRCLIB has no synced lyrics: Musixmatch (only when `MUSIXMATCH_API_KEY` is set), then NetEase Cloud Music and Lyrics.ovh.
+   - `/api/lyrics` is asked when LRCLIB has no synced lyrics: Musixmatch (only when `MUSIXMATCH_API_KEY` is set), then NetEase Cloud Music, YouTube (YouTube Music lyrics and video descriptions, unofficial, `youtube-lyrics.js`) and Lyrics.ovh. The Android app asks YouTube itself.
    - Automatic delay & RTT compensation calculates the exact playback position in the song.
    - Optional auto re-listen (near the end of the song, or every 2 minutes when its length is unknown) and Re-sync button to catch song changes.
    - Complete hardware privacy: in-memory analysis only, audio is never logged or stored, and microphone streams are immediately closed.

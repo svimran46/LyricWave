@@ -43,8 +43,15 @@ final class LiveLyrics {
         String songKey = "";
         String line = "";
         String next = "";
+        /** The original of a line shown in English letters, or "". */
+        String original = "";
         int status = NONE;
         @Nullable Bitmap art;
+
+        /** The smaller second line: the original script first, else the coming lyric. */
+        String under() {
+            return original.isEmpty() ? next : original;
+        }
 
         String key() {
             return title + "\n" + artist;
@@ -55,6 +62,7 @@ final class LiveLyrics {
     static final String KEY_FLOATING = "floating";
     static final String KEY_NOTIFICATION = "notification";
     private static final String KEY_OFFSET = "offset_ms";
+    private static final String KEY_ROMAN = "romanize";
     private static final long MAX_SLEEP_MS = 5000;
     private static final long RETRY_MS = 30_000;
     private static LiveLyrics instance;
@@ -166,6 +174,25 @@ final class LiveLyrics {
         });
     }
 
+    /** The page's lines for the song playing right now, known by the player's own title for it. */
+    void onPlayingLyrics(String rawTitle, String lrc) {
+        if (!rawTitle.equals(monitor.snapshot().title) || state.songKey.isEmpty()) return;
+        final String key = state.songKey;
+        executor.execute(() -> {
+            repository.savePlayingLyrics(key, lrc);
+            handler.post(() -> {
+                if (key.equals(state.songKey)) load(false);
+            });
+        });
+    }
+
+    /** English letters above lyrics in another script. */
+    void setRomanize(boolean on) {
+        if (prefs.getBoolean(KEY_ROMAN, true) == on) return;
+        prefs.edit().putBoolean(KEY_ROMAN, on).apply();
+        update();
+    }
+
     /** Starts or stops following the music after a setting, permission or widget change. */
     void refresh() {
         boolean wanted = monitor.hasAccess() && (isFloating() || isNotification() || LyricsWidget.isPlaced(app));
@@ -235,8 +262,10 @@ final class LiveLyrics {
             long at = s.positionMs + prefs.getLong(KEY_OFFSET, 0);
             // Apps that don't report a position can't be followed line by line
             int i = s.positionMs < 0 ? -1 : LyricsCore.indexAt(lines, at);
-            state.line = i >= 0 ? lines.get(i).text : "";
-            state.next = LyricsCore.nextText(lines, i);
+            boolean roman = prefs.getBoolean(KEY_ROMAN, true);
+            state.line = i >= 0 ? LyricsCore.top(lines.get(i), roman) : "";
+            state.original = i >= 0 && roman && !lines.get(i).roman.isEmpty() ? lines.get(i).text : "";
+            state.next = LyricsCore.nextText(lines, i, roman);
             if (state.playing && s.positionMs >= 0 && i + 1 < lines.size()) {
                 sleep = Math.max(40, Math.min(MAX_SLEEP_MS, (long) ((lines.get(i + 1).ms - at) / s.speed) + 15));
             }
@@ -253,7 +282,10 @@ final class LiveLyrics {
         executor.execute(() -> {
             LyricsRepository.Result r;
             try {
-                r = repository.find(s.title, s.artist, snap.album, snap.durationMs, s.songKey);
+                boolean video = LyricsCore.isVideoApp(snap.packageName);
+                r = repository.find(s.title, s.artist, snap.album, snap.durationMs, s.songKey,
+                        video ? snap.title : "", video ? snap.artist : "");
+                r = new LyricsRepository.Result(Romanizer.fill(r.lines), r.failed);
             } catch (RuntimeException e) {
                 r = new LyricsRepository.Result(Collections.emptyList(), true);
             }

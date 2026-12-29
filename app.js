@@ -1112,7 +1112,6 @@ const engine = new UnifiedSyncEngine({
   onLyricsLoaded: (lyrics) => {
     renderLyricsState(lyrics);
     updateVisualSong(lyrics);
-    shareLyricsWithPhone(lyrics);
     if (lyrics?.rights?.trackingUrl) new Image().src = lyrics.rights.trackingUrl; // Musixmatch counts each view
     if (engine.track?.source === 'mic' && lyrics?.status === 'not_found') {
       // Often a re-upload ("remix", "slowed") of a song that does have lyrics
@@ -3122,15 +3121,18 @@ function renderLyricsState(lyrics) {
         ${songLabel ? `<p class="lyrics-empty-song">${escapeHtml(songLabel)}</p>` : ''}
         <p class="lyrics-empty-sub">${fromMic
           ? 'Wrong song? Listen again near the speaker. Right song? Search other versions below.'
-          : 'Try another version of the song, or add the lyrics yourself.'}</p>
+          : forceChecked === t.id ? 'Checked again in LRCLIB, YouTube, NetEase and Lyrics.ovh. You can add the lyrics yourself.'
+          : 'Force check looks in every source again, with looser rules.'}</p>
         <div class="lyrics-empty-actions">
-          <button id="btnSearchLyricsManual" class="btn btn-sm btn-spotify" type="button">${icon('search', 'sm')} Search other versions</button>
+          <button id="btnForceFromEmpty" class="btn btn-sm btn-spotify" type="button">${icon('refresh', 'sm')} Force check</button>
+          <button id="btnSearchLyricsManual" class="btn btn-sm btn-ghost" type="button">${icon('search', 'sm')} Search other versions</button>
           <button id="btnAddLyricsFromEmpty" class="btn btn-sm btn-ghost" type="button">${icon('file-text', 'sm')} Add your lyrics</button>
           ${t.title ? `<a class="btn btn-sm btn-ghost" href="https://www.musixmatch.com/search?query=${encodeURIComponent(`${t.artist || ''} ${t.title}`.trim())}" target="_blank" rel="noopener">${icon('external-link', 'sm')} Look on Musixmatch</a>` : ''}
           ${fromMic ? `<button id="btnRelistenFromEmpty" class="btn btn-sm btn-ghost" type="button">${icon('mic', 'sm')} Listen again</button>` : ''}
         </div>
       </div>
     `;
+    document.getElementById('btnForceFromEmpty')?.addEventListener('click', forceCheckLyrics);
     document.getElementById('btnAddLyricsFromEmpty')?.addEventListener('click', () => openUserLyrics());
     document.getElementById('btnSearchLyricsManual')?.addEventListener('click', () => {
       // Open Search pre-filled with the identified song and run it straight away.
@@ -3147,12 +3149,44 @@ function renderLyricsState(lyrics) {
     document.getElementById('btnRelistenFromEmpty')?.addEventListener('click', () => {
       btnListenAgain?.click();
     });
-    reelLineText.innerHTML = '<span class="reel-placeholder-text">♪</span>';
+    reelLineText.innerHTML = t.title ? '<button id="btnForceFromReel" class="btn btn-sm btn-ghost reel-force" type="button">No lyrics yet · Force check</button>' : '<span class="reel-placeholder-text">♪</span>';
+    document.getElementById('btnForceFromReel')?.addEventListener('click', (e) => { e.stopPropagation(); forceCheckLyrics(); });
     reelPrevLine.textContent = '';
     reelNextLine.textContent = '';
     setReelQueue([], 0);
   }
 }
+
+let forceChecked = '';
+let forceBusy = false;
+/** Looks for the song's lyrics in every source again, ignoring saved answers. */
+async function forceCheckLyrics() {
+  const id = engine.track?.id;
+  if (!id || forceBusy) return;
+  haptic('light');
+  forceBusy = true;
+  forceChecked = id;
+  const before = engine.lyricsData;
+  const had = ['synced', 'plain'].includes(before?.status);
+  if (had) showAlert('Checking every lyrics source…', 'info');
+  else {
+    renderLyricsState({ status: 'loading' });
+    lyricsStatusText.textContent = 'Checking every source…';
+    reelLineText.innerHTML = '<span class="reel-placeholder-text">Checking every source…</span>';
+  }
+  try {
+    await engine.reloadLyrics({ force: true });
+    if (engine.track?.id !== id) return;
+    const now = engine.lyricsData;
+    if (now === before) showAlert('No other lyrics found, so these stay.', 'info');
+    else if (now?.status === 'synced') showAlert('Found lyrics that follow the song.', 'success');
+    else if (now?.status === 'plain') showAlert('Found the words, without timing. You can time them under More, Your lyrics.', 'success');
+    else showAlert('No source has these lyrics yet.', 'warning');
+  } finally {
+    forceBusy = false;
+  }
+}
+document.getElementById('btnForceLyrics')?.addEventListener('click', () => { closeMoreSheet(); forceCheckLyrics(); });
 
 // --- Lyric translation --------------------------------------------------------
 function setReelTranslation(text) {
@@ -3164,8 +3198,9 @@ function setReelTranslation(text) {
 /** Small text under a line: its translation when that is on, else the original of a romanized line. */
 function subLine(original, index) {
   const meaning = currentMeanings[index] || '';
-  if (meaning && !sameWords(meaning, original)) return meaning;
-  return currentTranslations[index] ? original : '';
+  const letters = currentTranslations[index] ? original : ''; // English letters on top, the original right under them
+  if (meaning && !sameWords(meaning, original)) return letters ? `${letters}\n${meaning}` : meaning;
+  return letters;
 }
 
 function paintLine(el, original, index) {
@@ -3215,6 +3250,7 @@ async function requestTranslations(lyrics) {
   translateAbort = null;
   currentTranslations = [];
   applyTranslations();
+  shareLyricsWithPhone(lyrics);
 
   if (!isTranslateOn || !lyrics || (lyrics.status !== 'synced' && lyrics.status !== 'plain')) return;
 
@@ -3227,6 +3263,7 @@ async function requestTranslations(lyrics) {
     // Nothing to convert in a song that is already in Latin letters
     btnToggleRomanize?.classList.toggle('hidden', isTranslateOn && !translated.some(Boolean));
     applyTranslations();
+    if (translated.some(Boolean)) shareLyricsWithPhone(lyrics);
   } catch (err) {
     if (requestId !== translateRequestId || err?.name === 'AbortError') return;
     if (err instanceof TranslationQuotaError) {
@@ -3255,6 +3292,7 @@ function updateRomanizeToggleUI() {
 function setTranslateOn(enabled) {
   isTranslateOn = enabled;
   safeSet(STORAGE_TRANSLATE_KEY, enabled.toString());
+  try { window.LyricWaveNative?.setRomanize?.(enabled); } catch {}
   if (settingTranslate) settingTranslate.checked = enabled;
   if (settingTranslateLang) settingTranslateLang.disabled = !enabled;
   updateRomanizeToggleUI();
@@ -3596,11 +3634,18 @@ if (IS_DESKTOP_APP) {
 // =====================================================================
 
 /** The floating window and lock screen show the same lyrics and timing as this page. */
+try { window.LyricWaveNative?.setRomanize?.(isTranslateOn); } catch {}
+/** The floating window and the notification show the same lines as this page. */
 function shareLyricsWithPhone(lyrics) {
   const t = engine.track;
   if (!IS_NATIVE_APP || t?.source !== 'phone') return;
-  const lrc = toLrc(lyrics);
-  if (lrc) try { window.LyricWaveNative?.putLyrics?.(t.title, t.artist === 'Unknown Artist' ? '' : t.artist, lrc); } catch {}
+  const lrc = toLrc(lyrics, currentTranslations);
+  if (!lrc) return;
+  try {
+    const raw = phoneSource?.lastTitle;
+    if (raw && window.LyricWaveNative?.putPlayingLyrics) window.LyricWaveNative.putPlayingLyrics(raw, lrc);
+    else window.LyricWaveNative?.putLyrics?.(t.title, t.artist === 'Unknown Artist' ? '' : t.artist, lrc);
+  } catch {}
 }
 
 function updateOffsetUI() {

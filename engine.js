@@ -225,7 +225,9 @@ export class UnifiedSyncEngine {
       plainLyrics: this.track.plainLyrics,
       lrclibId: this.track.lrclibId,
       stableId: this.track.stableId,
-      openTrack: this.track.openTrack
+      openTrack: this.track.openTrack,
+      uploadTitle: this.track.uploadTitle,
+      uploader: this.track.uploader
     };
   }
 
@@ -233,12 +235,16 @@ export class UnifiedSyncEngine {
    * Fetch the current track's lyrics again without treating it as a new song (no track-change
    * callbacks, no extra play in the library). Used after the user saves or removes their lyrics.
    */
-  async reloadLyrics() {
+  async reloadLyrics({ force = false } = {}) {
     if (!this.track) return;
     const reqId = ++this._lyricsReqId;
     const trackId = this.track.id;
+    const before = this.lyricsData;
     try {
-      const lyrics = await fetchLyrics(this.lyricsRequest());
+      // Forced: past every saved copy, including the text the song came with
+      const lyrics = await fetchLyrics(force
+        ? { ...this.lyricsRequest(), force: true, syncedLyrics: '', plainLyrics: '', lrclibId: null } : this.lyricsRequest());
+      if (force && ['synced', 'plain'].includes(before?.status) && !['synced', 'plain'].includes(lyrics?.status)) return;
       if (reqId !== this._lyricsReqId || !this.track || this.track.id !== trackId) return;
       this.lyricsData = lyrics || { status: 'not_found', message: 'No lyrics found.' };
     } catch (err) {

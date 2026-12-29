@@ -47,12 +47,13 @@ export function resolveTheme(id, sys = systemTheme()) {
 }
 
 /** Timed lines as LRC text, for the floating window. "" when they may not leave the page. */
-export function toLrc(lyrics) {
+/** `roman` holds the English-letter lines; they go first, then the original after a unit separator. */
+export function toLrc(lyrics, roman = []) {
   if (lyrics?.status !== 'synced' || lyrics.source === 'musixmatch' || lyrics.rights?.source === 'musixmatch') return '';
   const p = (n, l = 2) => String(n).padStart(l, '0');
-  return (lyrics.syncedLines || []).filter((l) => Number.isFinite(l.timeMs)).map((l) => {
+  return (lyrics.syncedLines || []).map((l, i) => ({ ...l, roman: roman[i] || '' })).filter((l) => Number.isFinite(l.timeMs)).map((l) => {
     const ms = Math.max(0, Math.round(l.timeMs));
-    return `[${p(Math.floor(ms / 60000))}:${p(Math.floor(ms / 1000) % 60)}.${p(ms % 1000, 3)}]${String(l.text || '').replace(/\s+/g, ' ')}`;
+    return `[${p(Math.floor(ms / 60000))}:${p(Math.floor(ms / 1000) % 60)}.${p(ms % 1000, 3)}]${l.roman ? `${l.roman.replace(/\s+/g, ' ')}\u001f` : ''}${String(l.text || '').replace(/\s+/g, ' ')}`;
   }).join('\n');
 }
 

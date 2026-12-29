@@ -11,6 +11,7 @@
  */
 
 import { normalizeNowPlaying } from './types.js';
+import { uploadNames } from './song-match.js';
 
 const POLL_INTERVAL_MS = 2000;
 
@@ -77,6 +78,8 @@ export function appNameFor(pkg) {
  * Handles YouTube/browser style titles ("Artist - Song (Official Video)") and channel
  * names ("ArtistVEVO", "Artist - Topic").
  */
+const isVideoPlayer = (pkg) => VIDEO_STYLE_PACKAGES.has(pkg) || DESKTOP_BROWSER_RE.test(String(pkg || ''));
+
 export function cleanNowPlayingMetadata({ title = '', artist = '', package: pkg = '' } = {}) {
   let t = String(title || '').trim();
   let a = String(artist || '').trim();
@@ -95,6 +98,13 @@ export function cleanNowPlayingMetadata({ title = '', artist = '', package: pkg 
   const videoStyle = VIDEO_STYLE_PACKAGES.has(pkg) || DESKTOP_BROWSER_RE.test(String(pkg || '')) || !a;
   if (videoStyle) {
     const sep = t.match(/\s[-–—]\s/);
+    // "LYRICAL: Guzarish | Ghajini | Javed Ali" and the like: more than "Artist - Title"
+    if (/[|｜\\]|\blyric/i.test(t)) {
+      const names = uploadNames(t, a);
+      const main = t.split(/[|｜\\]/)[0];
+      const who = sep && names.people.find((p) => p !== names.titles[0] && main.includes(p));
+      if (names.titles.length) return { title: names.titles[0], artist: who || cleanChannel(a) };
+    }
     if (sep) {
       const idx = t.indexOf(sep[0]);
       const left = t.slice(0, idx).trim();
@@ -228,6 +238,7 @@ export class PhoneMediaSource {
     }
 
     const { title, artist } = cleanNowPlayingMetadata(snap);
+    this.lastTitle = snap.title;
     const key = `${snap.package}::${title}::${artist}`.toLowerCase();
     const durationMs = Number(snap.durationMs) || 0;
     const positionMs = Number(snap.positionMs);
@@ -249,6 +260,7 @@ export class PhoneMediaSource {
       position: knownPosition ? positionMs / 1000 : (isNew ? 0 : approxSec),
       isPlaying: Boolean(snap.isPlaying),
       source: 'phone',
+      ...(isVideoPlayer(snap.package) ? { uploadTitle: snap.title, uploader: snap.artist || '' } : {}),
       // No position reported (rare): behave like Last.fm "approximate" mode.
       isApproximate: !knownPosition
     });

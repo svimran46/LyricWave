@@ -4,11 +4,14 @@
  *
  * Asked when LRCLIB has no synced lyrics for a song. Looks in Musixmatch (licensed; only when
  * MUSIXMATCH_API_KEY is set, see https://docs.musixmatch.com), NetEase Cloud Music (synced) and
- * Lyrics.ovh (plain text), none of which can be called from a browser page. Only a song whose
- * title AND artist fit is returned. Nothing is stored except the edge cache.
+ * Lyrics.ovh (plain text) and YouTube (Music lyrics, video descriptions), none of which can be called
+ * from a browser page. Only a song whose title AND artist fit is returned.
+ * yt=0  leaves YouTube out. raw=, by=  the title and channel of a playing video, untouched; lrclib=1 asks LRCLIB too (for the
+ * Android background service); fresh=1 skips the cached answer (the "Force check" button). Nothing is stored except the edge cache.
  */
 
 import { songGuesses, songFit } from '../../song-match.js';
+import { fromYoutube } from '../../youtube-lyrics.js';
 
 const HIT_TTL = 86400;
 const MISS_TTL = 1800;
@@ -48,9 +51,23 @@ export function cleanNeteaseLrc(lrc) {
   return withText.length >= 4 ? kept.join('\n') : null;
 }
 
+async function fromLrclib(guesses, duration) {
+  let plain = null;
+  for (const g of guesses.slice(0, 3)) {
+    const rows = await getJson(`https://lrclib.net/api/search?q=${encodeURIComponent(`${g.title} ${g.artist}`.trim())}`, HEADERS) || [];
+    const fits = rows.map((r) => ({ r, fit: songFit(g, { title: r.trackName, artist: r.artistName }), off: duration ? Math.abs((Number(r.duration) || 0) - duration) : 0 }))
+      .filter((x) => x.fit >= 0 && x.off <= 12).sort((a, b) => a.fit - b.fit || a.off - b.off).map((x) => x.r);
+    const shape = (r) => ({ source: 'lrclib', id: r.id, trackName: r.trackName, artistName: r.artistName, duration: r.duration, syncedLyrics: r.syncedLyrics || '', plainLyrics: r.plainLyrics || '' });
+    const synced = fits.find((r) => r.syncedLyrics);
+    if (synced) return shape(synced);
+    plain = plain || (fits.find((r) => r.plainLyrics) ? shape(fits.find((r) => r.plainLyrics)) : null);
+  }
+  return plain;
+}
+
 async function fromNetease(guesses, duration) {
   for (const g of guesses.slice(0, 4)) {
-    const found = await getJson(`${NETEASE}/search/get?type=1&limit=8&s=${encodeURIComponent(`${g.artist} ${g.title}`)}`, HEADERS);
+    const found = await getJson(`${NETEASE}/search/get?type=1&limit=8&s=${encodeURIComponent(`${g.artist} ${g.title}`.trim())}`, HEADERS);
     const rows = (found?.result?.songs || [])
       .map((s) => ({ id: s.id, title: s.name, artist: (s.artists || []).map((a) => a.name).join(', '), duration: Math.round((s.duration || 0) / 1000) }))
       .map((r) => ({ ...r, fit: songFit(g, r), off: duration ? Math.abs(r.duration - duration) : 0 }))
@@ -139,15 +156,20 @@ export async function onRequestGet({ request, env = {}, waitUntil }) {
   if (!title || !artist) return json({ error: 'title and artist are required' }, 400);
   let alt = [];
   try { alt = JSON.parse(get('alt', 600) || '[]'); } catch {}
+  const raw = get('raw', 300);
+  const uploader = get('by', 200);
   const guesses = songGuesses({
     title,
     artist,
+    ...(raw ? { uploadTitle: raw, uploader } : {}),
     lookupCandidates: (Array.isArray(alt) ? alt : []).filter(Array.isArray).slice(0, 3).map(([t, a]) => ({ title: String(t || ''), artist: String(a || '') }))
   });
   const duration = Number(get('duration', 6)) || 0;
 
   const cache = typeof caches !== 'undefined' ? caches.default : null;
-  const cached = cache ? await cache.match(url.toString()).catch(() => null) : null;
+  const fresh = url.searchParams.get('fresh') === '1';
+  url.searchParams.delete('fresh');
+  const cached = cache && !fresh ? await cache.match(url.toString()).catch(() => null) : null;
   if (cached) return cached;
 
   // Licensed source first. Never cached: its terms don't allow keeping copies.
@@ -159,13 +181,27 @@ export async function onRequestGet({ request, env = {}, waitUntil }) {
     if (licensed?.syncedLyrics) return json(licensed);
   }
 
-  const plainJob = Promise.allSettled([fromLyricsOvh(guesses)]);
-  const [synced] = await Promise.allSettled([fromNetease(guesses, duration)]);
-  const [plain] = synced.value ? [{}] : await plainJob;
-  if (licensed && !synced.value) return json(licensed);
-  const hit = synced.value || plain.value;
-  [synced, plain].forEach((r, i) => { if (r.status === 'rejected') failed.push(['netease', 'lyrics.ovh'][i]); });
-  // A miss is only remembered when both sources really answered
+  const attempt = (name, job) => job.catch(() => { failed.push(name); return null; });
+  const jobs = [
+    ...(url.searchParams.get('lrclib') === '1' ? [['lrclib', fromLrclib(guesses, duration)]] : []),
+    ['netease', fromNetease(guesses, duration)],
+    ['lyrics.ovh', fromLyricsOvh(guesses)]
+  ].map(([name, job]) => attempt(name, job));
+  // Timed lyrics from the first source in the list that has them; plain ones only when nobody does
+  let hit = null;
+  for (const job of jobs.slice(0, -1)) {
+    const found = await job;
+    if (found?.syncedLyrics) { hit = found; break; }
+    hit = hit || found;
+  }
+  if (!hit?.syncedLyrics) {
+    if (licensed) return json(licensed);
+    // The Android app asks YouTube itself (yt=0)
+    const video = url.searchParams.get('yt') === '0' ? null : await attempt('youtube', fromYoutube({ raw, uploader, guesses, duration }));
+    if (video?.syncedLyrics || !hit) hit = video;
+    hit = hit || await jobs[jobs.length - 1];
+  }
+  // A miss is only remembered when every source really answered
   const response = json(hit || { source: null, failed }, 200, hit ? HIT_TTL : failed.length ? 0 : MISS_TTL);
   if (cache && (hit || !failed.length)) waitUntil?.(cache.put(url.toString(), response.clone()));
   return response;

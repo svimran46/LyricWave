@@ -924,6 +924,35 @@ public class MainActivity extends AppCompatActivity {
             runOnUiThread(() -> LiveLyrics.get(MainActivity.this).onPageLyrics(title, artist == null ? "" : artist, lrc));
         }
 
+        /** Like putLyrics, for the song playing now: found by the player's own title for it. */
+        @JavascriptInterface
+        public void putPlayingLyrics(final String rawTitle, final String lrc) {
+            if (rawTitle == null || lrc == null || lrc.length() > 400_000) return;
+            runOnUiThread(() -> LiveLyrics.get(MainActivity.this).onPlayingLyrics(rawTitle, lrc));
+        }
+
+        /** One lyrics request to YouTube for youtube-lyrics.js, which a web page may not make itself. */
+        @JavascriptInterface
+        public void askYoutube(final int id, final String host, final String endpoint, final String body) {
+            if (!("www.youtube.com".equals(host) || "music.youtube.com".equals(host)) || body == null || body.length() > 4000
+                    || endpoint == null || !endpoint.matches("search|next|browse")) return;
+            new Thread(() -> {
+                String text = "";
+                try {
+                    text = LyricsRepository.post("https://" + host + "/youtubei/v1/" + endpoint + "?prettyPrint=false", body);
+                } catch (java.io.IOException e) {
+                    // the page counts no text as "YouTube did not answer"
+                }
+                final String js = "window.__lyricwaveYoutube && window.__lyricwaveYoutube(" + id + "," + org.json.JSONObject.quote(text) + ")";
+                runScript(js);
+            }, "youtube-lyrics").start();
+        }
+
+        @JavascriptInterface
+        public void setRomanize(final boolean on) {
+            runOnUiThread(() -> LiveLyrics.get(MainActivity.this).setRomanize(on));
+        }
+
         /** Cover of the song playing as a data: address, for players that only send a picture. "" if none. */
         @JavascriptInterface
         public String getNowPlayingArt() {

@@ -335,6 +335,14 @@ export function romanizeChinese(text) {
 // 5. Devanagari Romanization (Hindi, Marathi, Sanskrit, Nepali)
 // ============================================================================
 
+// A dot below (nukta) makes another letter. Texts often store it separately from its base letter.
+const NUKTA = {
+  '\u0915\u093C': '\u0958', '\u0916\u093C': '\u0959', '\u0917\u093C': '\u095A', '\u091C\u093C': '\u095B', '\u0921\u093C': '\u095C', '\u0922\u093C': '\u095D', '\u092B\u093C': '\u095E',
+  '\u09A1\u09BC': '\u09DC', '\u09A2\u09BC': '\u09DD', '\u09AF\u09BC': '\u09DF',
+  '\u0A38\u0A3C': '\u0A36', '\u0A16\u0A3C': '\u0A59', '\u0A17\u0A3C': '\u0A5A', '\u0A1C\u0A3C': '\u0A5B', '\u0A2B\u0A3C': '\u0A5E', '\u0A32\u0A3C': '\u0A32'
+};
+const joinNukta = (text) => String(text || '').replace(/.[\u093C\u09BC\u0A3C]/gu, (m) => NUKTA[m] || m[0]).replace(/[\u093C\u09BC\u0A3C\u200c\u200d]/g, '');
+
 const DEVA_VOWELS = {
   '\u0905': 'a', '\u0906': 'aa', '\u0907': 'i', '\u0908': 'ee', '\u0909': 'u', '\u090A': 'oo',
   '\u090B': 'ri', '\u090F': 'e', '\u0910': 'ai', '\u0913': 'o', '\u0914': 'au'
@@ -351,12 +359,26 @@ const DEVA_CONSONANTS = {
   '\u092A': 'p', '\u092B': 'ph', '\u092C': 'b', '\u092D': 'bh', '\u092E': 'm',
   '\u092F': 'y', '\u0930': 'r', '\u0932': 'l', '\u0935': 'v',
   '\u0936': 'sh', '\u0937': 'sh', '\u0938': 's', '\u0939': 'h',
-  '\u0958': 'q', '\u0959': 'kh', '\u095A': 'gh', '\u095B': 'z', '\u095C': 'r', '\u095D': 'rh', '\u095E': 'f'
+  '\u0958': 'q', '\u0959': 'kh', '\u095A': 'gh', '\u095B': 'z', '\u095C': 'd', '\u095D': 'dh', '\u095E': 'f'
 };
+
+/** The unwritten "a" between two consonants is silent when a vowel comes before and after: saral(a)ta. */
+function silentSchwa(chars, i, consonants, matras, halant) {
+  const isWord = (ch) => /[\p{L}\p{M}]/u.test(ch || '');
+  const prev = chars[i - 1];
+  const next = chars[i + 1];
+  if (!isWord(prev) || prev === halant || !consonants[next]) return false;
+  // The letter before must carry its own vowel, and the one after must be followed by one
+  return Boolean(matras[prev] || consonants[prev] || /[\u0904-\u0914\u0901\u0902\u0A05-\u0A14\u0A02\u0A70]/.test(prev)) && Boolean(matras[chars[i + 2]]);
+}
+
+/** Popular spelling: long vowels at the end of a word are written short ("tera", "teri"). */
+const shortEnds = (s) => s.replace(/([^\W\d_])aa(?![\p{L}\p{M}])/gu, '$1a').replace(/([^\W\d_])ee(?![\p{L}\p{M}])/gu, '$1i').replace(/([^\W\d_])oo(?![\p{L}\p{M}])/gu, '$1u');
 
 export function romanizeDevanagari(text) {
   let out = '';
-  const chars = Array.from(String(text || ''));
+  let dropped = -2;
+  const chars = Array.from(joinNukta(text));
   for (let i = 0; i < chars.length; i++) {
     const c = chars[i];
     const next = chars[i + 1] || '';
@@ -365,15 +387,17 @@ export function romanizeDevanagari(text) {
       const base = DEVA_CONSONANTS[c];
       if (next === '\u094D') { out += base; i++; } // halant suppresses inherent 'a'
       else if (DEVA_MATRAS[next]) { out += base + DEVA_MATRAS[next]; i++; }
-      else if (next === '' || /[\s\p{P}]/u.test(next)) { out += base; } // word-final schwa deletion
+      else if (next === '' || !/[\p{L}\p{M}]/u.test(next)) { out += base; } // word-final schwa deletion
+      else if (dropped !== i - 1 && silentSchwa(chars, i, DEVA_CONSONANTS, DEVA_MATRAS, '\u094D')) { out += base; dropped = i; }
       else { out += base + 'a'; }
       continue;
     }
     if (c === '\u0902' || c === '\u0901') { out += 'n'; continue; }
     if (c === '\u0903') { out += 'h'; continue; }
+    if (c === '\u0964' || c === '\u0965') { out += '.'; continue; }
     out += c;
   }
-  return out;
+  return shortEnds(out);
 }
 
 // ============================================================================
@@ -519,24 +543,34 @@ export function romanizeArmenian(text) {
 // ============================================================================
 
 const BN_V = {'\u0985':'o','\u0986':'a','\u0987':'i','\u0988':'ee','\u0989':'u','\u098A':'oo','\u098F':'e','\u0990':'oi','\u0993':'o','\u0994':'ou'};
-const BN_M = {'\u09BE':'a','\u09BF':'i','\u09C0':'ee','\u09C1':'u','\u09C2':'oo','\u09C7':'e','\u09C8':'oi','\u09CB':'o','\u09CC':'ou'};
-const BN_C = {'\u0995':'k','\u0996':'kh','\u0997':'g','\u0998':'gh','\u0999':'ng','\u099A':'ch','\u099B':'chh','\u099C':'j','\u099D':'jh','\u099E':'ny','\u099F':'t','\u09A0':'th','\u09A1':'d','\u09A2':'dh','\u09A3':'n','\u09A4':'t','\u09A5':'th','\u09A6':'d','\u09A7':'dh','\u09A8':'n','\u09AA':'p','\u09AB':'f','\u09AC':'b','\u09AD':'bh','\u09AE':'m','\u09AF':'j','\u09B0':'r','\u09B2':'l','\u09B6':'sh','\u09B7':'sh','\u09B8':'sh','\u09B9':'h','\u09DC':'r','\u09DD':'rh','\u09DF':'y'};
+const BN_M = {'\u09BE':'a','\u09BF':'i','\u09C0':'ee','\u09C1':'u','\u09C2':'oo','\u09C3':'ri','\u09C7':'e','\u09C8':'oi','\u09CB':'o','\u09CC':'ou'};
+const BN_C = {'\u0995':'k','\u0996':'kh','\u0997':'g','\u0998':'gh','\u0999':'ng','\u099A':'ch','\u099B':'chh','\u099C':'j','\u099D':'jh','\u099E':'ny','\u099F':'t','\u09A0':'th','\u09A1':'d','\u09A2':'dh','\u09A3':'n','\u09A4':'t','\u09A5':'th','\u09A6':'d','\u09A7':'dh','\u09A8':'n','\u09AA':'p','\u09AB':'f','\u09AC':'b','\u09AD':'bh','\u09AE':'m','\u09AF':'j','\u09CE':'t','\u09B0':'r','\u09B2':'l','\u09B6':'sh','\u09B7':'sh','\u09B8':'s','\u09B9':'h','\u09DC':'r','\u09DD':'rh','\u09DF':'y'};
+
+const BN_KEEP_O = /(?<![\p{L}\p{M}])(?:কত|যত|তত|এত|মত|শত|গত|নত|ক্ষত|ছোট|বড়|কেন|যেন|ভাল)(?![\p{L}\p{M}])/gu; // said with a final "o"
 
 export function romanizeBengali(text) {
   let out = '';
-  const chars = Array.from(String(text || ''));
+  const chars = Array.from(joinNukta(String(text || '').normalize('NFC')).replace(BN_KEEP_O, (w) => `${w}\u09CB`));
+  const inWord = (ch) => /[\p{L}\p{M}]/u.test(ch || '');
   for (let i = 0; i < chars.length; i++) {
     const c = chars[i], next = chars[i + 1] || '';
     if (BN_V[c]) { out += BN_V[c]; continue; }
     if (BN_C[c]) {
-      const b = BN_C[c];
-      if (next === '\u09CD') { out += b; i++; }
-      else if (BN_M[next]) { out += b + BN_M[next]; i++; }
-      else if (next === '' || /[\s\p{P}]/u.test(next)) { out += b; }
+      let b = BN_C[c];
+      if (c === '\u0995' && next === '\u09CD' && chars[i + 2] === '\u09B7') { b = inWord(chars[i - 1]) ? 'kkh' : 'kh'; i += 2; } // ক্ষ
+      else if (c === '\u09AF' && chars[i - 1] === '\u09CD') b = 'y';
+      const after = chars[i + 1] || '';
+      if (after === '\u09CD') { out += b; i++; }
+      else if (BN_M[after]) { out += b + BN_M[after]; i++; }
+      else if (!inWord(after)) { out += /[\u09CD\u0983]/.test(chars[i - 1] || '') && c !== '\u09DF' ? `${b}o` : b; } // "ondho", but "mon"
+      else if (after === '\u0993' || c === '\u09CE' || c === '\u09DF') { out += b; }
       else { out += b + 'o'; }
       continue;
     }
     if (c === '\u0982') { out += 'ng'; continue; }
+    if (c === '\u0981') { if (/[চছজতদধ]/.test(next)) out += 'n'; continue; } // chand, but tar
+    if (c === '\u0983') { out += next === '\u0996' ? 'k' : 'h'; continue; } // dukkho
+    if (c === '\u0964') { out += '.'; continue; }
     out += c;
   }
   return out;
@@ -544,11 +578,12 @@ export function romanizeBengali(text) {
 
 const PA_V = {'\u0A05':'a','\u0A06':'aa','\u0A07':'i','\u0A08':'ee','\u0A09':'u','\u0A0A':'oo','\u0A0F':'e','\u0A10':'ai','\u0A13':'o','\u0A14':'au'};
 const PA_M = {'\u0A3E':'aa','\u0A3F':'i','\u0A40':'ee','\u0A41':'u','\u0A42':'oo','\u0A47':'e','\u0A48':'ai','\u0A4B':'o','\u0A4C':'au'};
-const PA_C = {'\u0A15':'k','\u0A16':'kh','\u0A17':'g','\u0A18':'gh','\u0A19':'ng','\u0A1A':'ch','\u0A1B':'chh','\u0A1C':'j','\u0A1D':'jh','\u0A1E':'ny','\u0A1F':'t','\u0A20':'th','\u0A21':'d','\u0A22':'dh','\u0A23':'n','\u0A24':'t','\u0A25':'th','\u0A26':'d','\u0A27':'dh','\u0A28':'n','\u0A2A':'p','\u0A2B':'ph','\u0A2C':'b','\u0A2D':'bh','\u0A2E':'m','\u0A2F':'y','\u0A30':'r','\u0A32':'l','\u0A35':'v','\u0A38':'s','\u0A39':'h'};
+const PA_C = {'\u0A15':'k','\u0A16':'kh','\u0A17':'g','\u0A18':'gh','\u0A19':'ng','\u0A1A':'ch','\u0A1B':'chh','\u0A1C':'j','\u0A1D':'jh','\u0A1E':'ny','\u0A1F':'t','\u0A20':'th','\u0A21':'d','\u0A22':'dh','\u0A23':'n','\u0A24':'t','\u0A25':'th','\u0A26':'d','\u0A27':'dh','\u0A28':'n','\u0A2A':'p','\u0A2B':'ph','\u0A2C':'b','\u0A2D':'bh','\u0A2E':'m','\u0A2F':'y','\u0A30':'r','\u0A32':'l','\u0A35':'v','\u0A38':'s','\u0A39':'h','\u0A36':'sh','\u0A59':'kh','\u0A5A':'gh','\u0A5B':'z','\u0A5C':'r','\u0A5E':'f'};
 
 export function romanizeGurmukhi(text) {
   let out = '';
-  const chars = Array.from(String(text || ''));
+  let dropped = -2;
+  const chars = Array.from(joinNukta(text));
   for (let i = 0; i < chars.length; i++) {
     const c = chars[i], next = chars[i + 1] || '';
     if (PA_V[c]) { out += PA_V[c]; continue; }
@@ -557,13 +592,15 @@ export function romanizeGurmukhi(text) {
       if (next === '\u0A4D') { out += b; i++; }
       else if (PA_M[next]) { out += b + PA_M[next]; i++; }
       else if (next === '' || /[\s\p{P}]/u.test(next)) { out += b; }
+      else if (dropped !== i - 1 && silentSchwa(chars, i, PA_C, PA_M, '\u0A4D')) { out += b; dropped = i; }
       else { out += b + 'a'; }
       continue;
     }
-    if (c === '\u0A02') { out += 'n'; continue; }
+    if (c === '\u0A02' || c === '\u0A70') { out += 'n'; continue; }
+    if (c === '\u0A71') { const d = PA_C[next]; if (d) out += d[0]; continue; } // doubles the next letter
     out += c;
   }
-  return out;
+  return shortEnds(out);
 }
 
 const TA_V = {'\u0B85':'a','\u0B86':'aa','\u0B87':'i','\u0B88':'ee','\u0B89':'u','\u0B8A':'oo','\u0B8E':'e','\u0B8F':'ae','\u0B90':'ai','\u0B92':'o','\u0B93':'oh','\u0B94':'au'};

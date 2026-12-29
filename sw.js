@@ -2,7 +2,7 @@
  * LyricWave Service Worker (PWA Offline & Shell Caching)
  */
 
-const CACHE_NAME = 'lyricwave-v41';
+const CACHE_NAME = 'lyricwave-v42';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -32,6 +32,7 @@ const STATIC_ASSETS = [
   './shazam-core.js',
   './search.js',
   './song-match.js',
+  './youtube-lyrics.js',
   './visualizers.js',
   './song-visuals.js',
   './android-app.js',
